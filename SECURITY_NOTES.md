@@ -65,3 +65,44 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
 - TOTP secrets are generated server-side and shown once at seed; a secret-provisioning UI for
   Office 4 is future work.
 - Dependency audit: `npm install` reported 0 vulnerabilities at install time; re-run periodically.
+
+## Phase 3 additions — Accounting & Financial Engine
+
+- **Financial authz matrix (server-side, every route):** active session required (401) →
+  role `owner|manager` (staff **and** platform_admin → 403) → module enabled for that tenant
+  (`module_disabled` 403 / `module_unavailable` 503). Hiding UI is never the control.
+- **Tenant scoping in every query:** journal entries, reversals, registers, partners, expenses,
+  closings, reconciliations and FX rates all filter `tenant_id`; cross-tenant reversal →
+  404 `entry_not_found`; entry numbering is per-tenant (no cross-tenant information leak).
+- **Posted-data immutability (DB-enforced):** triggers abort UPDATE/DELETE on `posted`/`reversed`
+  journal entries and their lines; the only permitted state change is `posted → reversed` by an
+  explicit, audited reversal that creates a contra entry. Tests attempt direct SQL tampering and
+  expect `posted_entry_immutable`. No permanent deletion path exists in the API.
+- **Atomicity:** journal posting, reversal, expense approve/pay (two legs), distributions,
+  cash movements, and business-creation + accounting defaults each run in one transaction;
+  rollback verified by test (failed payment leg leaves zero partial rows).
+- **Exact decimals:** money math is BigInt scale-6 (`server/src/decimal.ts`); balance is proven
+  with exact comparison before insert — no floating point in financial code paths.
+- **FX history:** per-tenant rate history keyed (currency, date); posting uses the rate in
+  effect on the transaction date; original amount/currency/rate preserved on every line;
+  functional-currency rates rejected; exchange legs tie exactly (mismatch → 400).
+- **Expense attachments:** must be `data:image/...;base64`, ≤60,000 chars each (under the 64 kb
+  body limit), ≤10 per expense; remote URLs are rejected and never fetched.
+- **No invented tax:** `taxEnabled=false`, `taxRate=0` defaults unchanged; no tax amounts are
+  computed and no certification/regulatory claims appear anywhere in the product.
+- **Audit coverage:** account created, journal posted/reversed, period closed, opening balances,
+  FX rate set, register created, receipt/payment/transfer/deposit/withdrawal/exchange, cash
+  closing + lock, reconciliation, partner/contribution/distribution/drawing, expense
+  created/approved/paid/rejected/attachment — all with tenant, user, IP, and details.
+
+## Known gaps / follow-ups (Phase 3)
+
+- Functional currency is a **global** setting shared by all tenants; per-tenant currency is a
+  future enhancement (schema already stores per-line currency).
+- Expense recurring intervals are persisted but no scheduler generates future occurrences yet.
+- Cash-count variances are recorded (opening/computed/counted/variance) but never auto-posted
+  to the GL — an approval flow is deferred.
+- Reconciliation items store optional journal-line references; per-line `reconciled` flags are
+  not maintained.
+- Realized FX gain/loss on settlement differences is deferred to the sales/purchase phases;
+  exchange itself ties both legs exactly.

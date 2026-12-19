@@ -1,5 +1,74 @@
 # TEST_RESULTS — NiK Smart Count
 
+**Phase 3 run:** 2026-12-19 · `npm test` — **94/94 PASSED**
+(26 foundation + 30 Office 4 + **26 accounting** + 12 client i18n/RTL).
+Typecheck (server+client) PASSED, `vite build` PASSED,
+`npm audit --omit=dev` — 0 vulnerabilities (Phase 3 added **no new dependencies**).
+
+**Phase 3 additions (`server/tests/accounting.test.ts`,26 tests — all required tests):**
+- **Debit = credit:** balanced post → 201 + trial-balance equality; unbalanced → 422
+  `unbalanced:`; single-line → 400 `min_two_lines`; zero/negative → 400 `invalid_amount`.
+- **Decimal precision:** 0.1 + 0.2 = `0.3` exactly (never float drift); 6 decimal places
+  preserved; >6dp rejected at the API.
+- **Capital contributions:** opening capital → partner capital account (3101), ownership sum
+  >100% → 409, additional contribution updates balance, distribution = Dr 3300 / Cr partner.
+- **Owner withdrawals:** Dr 3200 / Cr cash; income statement and expense list untouched
+  (never an expense); equity reduced on the balance sheet; financing outflow in cash flow.
+- **Expense classification & workflow:** pending → approve (Dr expense / Cr AP) → pay
+  (Dr AP / Cr cash); capex kind → Dr 1500 Fixed Assets, excluded from income statement,
+  cash-flow investing −200; reject posts nothing; re-approve → 409; attachments: valid data-URL
+  accepted, remote URL → 400, >60k → 400.
+- **Cash transfers:** transfer/deposit/withdrawal move money with total-cash invariant;
+  receipts/payments post to the register; daily closing variance (counted − computed) + lock
+  (re-lock/re-close → 409 `closing_locked`); reconciliation: exact match → 201, mismatch → 400
+  `recon_out_of_balance`, outstanding deposit ties the statement, history listed.
+- **Foreign currency:** posting without a rate → 400 `fx_rate_required`; functional-currency
+  rate rejected; USD purchase keeps original `amount`/`currency`/`fx_rate` with exact
+  `amount_func` (100 × 70.50 = 7050); exchange in both directions with wrong AFN target → 400
+  `exchange_rate_mismatch`; books stay balanced.
+- **Reversals:** contra entry created, original `status=reversed` + `reversedBy`, contra carries
+  `reversalOf`; account balances net to 0; double reversal → 409; **DB triggers** reject direct
+  SQL UPDATE/DELETE of posted rows (`posted_entry_immutable`).
+- **Closed periods:** out-of-order close → 409 `previous_period_not_closed`; closing entry moves
+  P&L → 3300; posting and expense approval inside a closed period → 409 `period_closed`;
+  double close → 409.
+- **Statement reconciliation:** scenario (opening balances + tagged AR settled FIFO to 0 +
+  supplier AP settled to 0 + expense + drawings + capital + transfer) → trial balance equal,
+  balance-sheet identity, cash flow opening + net = closing, income statement totals exact.
+- **Atomic rollback:** expense payment with a payment date in a closed period → 409 with **zero
+  partial entries** (accrual rolled back), expense remains `pending`, books still balance.
+- **Unauthorized access:** no session → 401; staff and platform_admin → 403 (manager allowed);
+  cross-tenant: no journal visibility, reversal → 404 `entry_not_found`, per-tenant entry
+  numbering (both tenants start at 1); module disabled → 403 `module_disabled`, unavailable →
+  503 `module_unavailable`, `cash_bank` disabled does not block `accounting`.
+- **Defaults:** a new Office 4 business gets the system chart (20 accounts), default cash
+  register, ≥12 open fiscal periods, ≥8 expense categories.
+
+**Phase 3 defects found & fixed during Test→Fix→Retest:**
+migration `registers.created_by` missing; schema drift between 003 and route code
+(expense_categories/expenses/partners/cash_closings/bank_reconciliations/reconciliation_items/
+fx_rates aligned to the released code before commit); default register `created_by=0` FK
+violation → NULL; `withTransaction` lacked a nesting guard (reversal→post double-BEGIN) → depth
+join; `sumOf` used `isValidAmount` (skipped negatives) → balance-sheet 500s → `isValidDec` now
+accepts `-`; `isValidDec` regex rejected negatives; `cashFlow` selected non-existent
+`accounts.register_id` → 500; opening-only-first counted only non-opening entries → now blocks
+any subsequent entry; partner percent validation rejected `0` → `isValidDec`; `reversal_of` was
+never set on contra entries → `postJournal.reversalOf` + test; cash-flow reversals now inherit
+the original entry's classification; Office 4 registry/dashboard tests updated for the 4
+newly-available finance modules.
+
+**Phase 3 live API smoke (real server on :3000, fresh seeded DB):** owner login; chart
+(20 accounts, AFN); 12 open periods; balanced journal 201 / unbalanced 422;
+`statement-reconciliation` → TB balanced 97000 = 97000, BS balanced 68800, CF reconciles with
+opening 0 + net 61700 = closing 61700; drawings + reversal → financing nets to zero for the pair
+(reversal inherits classification); expense pay 201; partner/capital/distribution 201; FX rate +
+USD purchase 201; bank transfer 201; daily closing variance; close-period ordering 409; double
+reversal 409; anonymous 401; owner → Office 4 403 — all as expected.
+
+**Not tested:** visual/responsive behavior of any Phase 3 UI — **NOT TESTED** (no Phase 3 UI was
+built; statement interfaces are explicitly deferred to Phase 7, and no browser automation is
+available in this environment).
+
 **Phase 2 run:** 2026-12-19 · `npm test` — **68/68 PASSED**
 (26 Phase-1 server tests + 30 Office 4 tests + 12 client i18n/RTL tests via jsdom).
 Typecheck (server+client) PASSED, `vite build` PASSED.

@@ -66,3 +66,47 @@
 
 Nine sequential phases (master brief). Accounting, purchases, sales, and all business modules are
 out of scope until their phase instructions arrive. Phase 1 = foundation only.
+
+## Phase 3 Decisions — Accounting & Financial Engine
+
+- **Exact money math:** amounts stored as TEXT decimal strings; all arithmetic in
+  `server/src/decimal.ts` (BigInt, scale 6, half-up rounding). No floating point anywhere in
+  financial code paths. `isValidAmount` = positive ≤6dp; `isValidDec` also accepts negatives.
+- **Double-entry core:** `server/src/accounting.ts` — `postJournal` validates (amounts, accounts,
+  open period, exact `decCmp(sum debits, sum credits) === 0`) before writing; entry_no is
+  per-tenant MAX+1 inside the transaction. `reverseJournal` posts a contra entry and flips
+  status → `reversed` + `reversed_by`; `reversal_of` links the contra back to the original.
+- **Immutability:** SQLite triggers block UPDATE/DELETE of posted/reversed `journal_entries` and
+  their lines (`posted_entry_immutable`). Only status → `reversed` is permitted on an update.
+  Reversal/adjustment is the only correction path; no permanent deletion.
+- **Fiscal periods:** monthly from `settings.general.fiscalYearStart` (default 01-01),
+  auto-created for the active fiscal year; `closePeriod` requires earlier periods closed first,
+  posts a closing entry (P&L period activity → 3300 Retained Earnings) then locks the period.
+  Posting into a closed period → 409 `period_closed`.
+- **Currencies:** functional currency = global general setting (default AFN). Every journal line
+  keeps original `amount` + `currency` + `fx_rate` (historical, per-tenant `fx_rates` with
+  date-scoped lookup) and derived `amount_func` (balance basis). Currency exchange ties both
+  legs exactly (target-amount mismatch vs functional currency → 400 `exchange_rate_mismatch`).
+- **Module gating:** migration 003 flips `accounting`, `cash_bank`, `expenses`,
+  `capital_drawings` to `available`; each Phase 3 router uses `requireModule(<code>)` behind
+  `requireAuth` + `requireRole('owner','manager')` (staff/admin → 403; unavailable → 503;
+  tenant-disabled → 403 `module_disabled`).
+- **Defaults:** `ensureAccountingDefaults` is idempotent (fast-path when chart exists) — eager on
+  `POST /api/office4/businesses` (inside the creation transaction) and lazy on every accounting
+  route. Seeds the system chart (1010–6900), default Cash on Hand register, 8 expense
+  categories, and the current year's periods.
+- **Drawings vs expenses:** drawings post Dr 3200 / Cr cash (never an expense, never in the
+  income statement); expense kinds: `operating` (category account), `capital` → Dr 1500 Fixed
+  Assets (cash flow = investing), `inventory` → Dr 1200. Expense lifecycle:
+  pending → approve (Dr expense / Cr 2100 AP) → pay (Dr AP / Cr register); reject from pending.
+  Approve/pay auto-approve path posts both legs atomically.
+- **Cash flow buckets** by source module: capital/drawings/distribution = financing, capex =
+  investing, transfers excluded (opening + netChange === closing always), reversals inherit the
+  original entry's classification via `reversal_of`; everything else operating.
+- **AR/AP open items:** party-tagged journal lines (customer debit / supplier credit) with FIFO
+  settlement allocation across receipts/payments/journal entries.
+- **Statement services** (`server/src/statements.ts`): trial balance, income statement, balance
+  sheet (throws if out of balance), cash flow, AR/AP open items, plus a machine-checkable
+  `GET /api/accounting/statement-reconciliation`. UI deferred to Phase 7.
+- **No invented tax rates or certification claims**; tax/legal settings remain the configurable
+  general-settings fields from Phase 2 (`taxEnabled: false`, `taxRate: 0` defaults).

@@ -99,3 +99,40 @@ scheduled notifications, PWA/offline, Office 4 module-locking UI, tenant CRUD UI
 ## Next
 
 Await Phase 2 instructions.
+
+## Phase 3 — Accounting & Financial Engine (COMPLETE)
+
+- [x] Migration `003_accounting.sql`: currencies (AFN/USD/EUR/PKR), per-tenant chart of
+      accounts, fiscal periods, journal entries + lines, immutability triggers, registers,
+      cash closings, bank reconciliations + items, partners, expense categories + expenses,
+      FX rate history; finance modules flipped to `available`.
+- [x] `server/src/decimal.ts`: BigInt scale-6 exact arithmetic (parse/add/sub/mul/div/cmp,
+      half-up rounding, validation, formatting) — zero floats in money math.
+- [x] `server/src/accounting.ts`: accounting defaults, open-period enforcement, `postJournal`
+      (exact balance, FX, per-tenant entry numbers, atomic), `reverseJournal` (contra entry,
+      no deletion), `closePeriod` (sequential lock + closing entry → 3300), FX lookup,
+      default register helper.
+- [x] `server/src/statements.ts`: trial balance, income statement, balance sheet, cash flow
+      (opening + net = closing proof), AR/AP open items (FIFO), reconciliation flags.
+- [x] Routers mounted at `/api/accounting` (owner/manager + `requireModule`):
+      `accounting.ts` (chart, journal + reverse, periods + close, opening balances, statements,
+      AR/AP, FX rates), `cash.ts` (registers, receipt/payment/transfer/deposit/withdrawal/
+      exchange, daily closings + lock, reconciliation), `capital.ts` (partners, contributions,
+      distributions, drawings), `expenses.ts` (categories, pending→approve→pay/reject,
+      attachments capped at 10 × 60k data-URLs, kind-based classification).
+- [x] New businesses get accounting defaults eagerly (hooked into
+      `POST /api/office4/businesses`); lazy init on all accounting routes.
+- [x] Tests: `server/tests/accounting.test.ts` (26 tests) — see TEST_RESULTS.md.
+- [x] Docs updated (this file, PROJECT_CONTEXT, TEST_RESULTS, SECURITY_NOTES).
+
+## Not Implemented (deliberately — future phases)
+
+Purchases, sales, returns, inventory valuation (stock ledger), customers/suppliers CRUD
+(partners table exists for AR/AP tagging), employees, warranty/repair, PC Builder,
+reports/dashboards UI (statement **services** shipped in Phase 3), invoices/PDF, scheduled
+notifications, PWA/offline, email delivery, expense recurrence **scheduler** (interval is
+stored; no background job yet).
+
+## Next
+
+Await Phase 4 instructions.

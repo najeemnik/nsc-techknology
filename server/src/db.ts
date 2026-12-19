@@ -26,8 +26,15 @@ export function closeDb(): void {
 }
 
 /** Run fn inside a single ACID transaction; rolls back on any error. */
+let txDepth = 0;
+
 export function withTransaction<T>(fn: (db: Db) => T): T {
   const conn = getDb();
+  if (txDepth > 0) {
+    // nested call joins the outer transaction (single COMMIT/ROLLBACK at top)
+    return fn(conn);
+  }
+  txDepth++;
   conn.exec('BEGIN IMMEDIATE');
   try {
     const result = fn(conn);
@@ -36,5 +43,7 @@ export function withTransaction<T>(fn: (db: Db) => T): T {
   } catch (err) {
     conn.exec('ROLLBACK');
     throw err;
+  } finally {
+    txDepth--;
   }
 }

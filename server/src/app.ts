@@ -9,6 +9,10 @@ import { office4ModulesRouter } from './routes/office4-modules.js';
 import { office4SettingsRouter } from './routes/office4-settings.js';
 import { settingsPublicRouter } from './routes/settings-public.js';
 import { ownerRouter } from './routes/owner.js';
+import { accountingRouter } from './routes/accounting.js';
+import { cashRouter } from './routes/cash.js';
+import { capitalRouter } from './routes/capital.js';
+import { expensesRouter } from './routes/expenses.js';
 import { securityHeaders } from './middleware.js';
 
 export function createApp(): express.Express {
@@ -29,6 +33,10 @@ export function createApp(): express.Express {
   app.use('/api/office4', office4ModulesRouter);
   app.use('/api/office4', office4SettingsRouter);
   app.use('/api/owner', ownerRouter);
+  app.use('/api/accounting', accountingRouter);
+  app.use('/api/accounting', cashRouter);
+  app.use('/api/accounting', capitalRouter);
+  app.use('/api/accounting', expensesRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });

@@ -304,7 +304,7 @@ describe('secure password management', () => {
 });
 
 describe('module control center', () => {
-  it('exposes the full planned registry as unavailable (no fake functionality)', async () => {
+  it('exposes the full planned registry; only implemented modules are available (no fake functionality)', async () => {
     const admin = await adminCookie();
     const res = await request(app).get('/api/office4/modules').set('Cookie', admin);
     expect(res.status).toBe(200);
@@ -312,7 +312,12 @@ describe('module control center', () => {
     for (const code of ['accounting', 'sales', 'purchases', 'inventory', 'employees', 'pc_builder', 'reports']) {
       expect(codes).toContain(code);
     }
-    expect(res.body.modules.every((m: { availability: string }) => m.availability === 'unavailable')).toBe(true);
+    // Phase 3 ships the finance core: exactly these modules flip to available.
+    const phase3 = ['accounting', 'cash_bank', 'expenses', 'capital_drawings'];
+    for (const m of res.body.modules as { code: string; availability: string }[]) {
+      if (phase3.includes(m.code)) expect(m.availability).toBe('available');
+      else expect(m.availability).toBe('unavailable');
+    }
   });
 
   it('validates dependencies when enabling', async () => {
@@ -666,7 +671,8 @@ describe('office 4 dashboard', () => {
     expect(b.businesses.total).toBeGreaterThanOrEqual(1);
     expect(b.users.owners).toBeGreaterThanOrEqual(1);
     expect(b.modules.total).toBeGreaterThanOrEqual(18);
-    expect(b.modules.unavailable).toBe(b.modules.total);
+    // Phase 3 enables 4 finance modules; everything else stays unavailable.
+    expect(b.modules.unavailable).toBe(b.modules.total - 4);
     expect(b.failedLogins24h).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(b.recentActivities)).toBe(true);
     expect(b.recentActivities.length).toBeGreaterThanOrEqual(1);
