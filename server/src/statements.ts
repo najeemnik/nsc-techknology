@@ -396,6 +396,7 @@ export function openItems(
      FROM journal_entries je
      JOIN journal_lines jl ON jl.entry_id = je.id
      WHERE je.tenant_id = ? AND je.status = 'posted'
+       AND je.reversal_of IS NULL
        AND je.entry_date >= ? AND je.entry_date <= ?
        AND ((? = 'ar' AND jl.side = 'debit'  AND jl.party_type = 'customer')
          OR (? = 'ap' AND jl.side = 'credit' AND jl.party_type = 'supplier'))
@@ -415,6 +416,7 @@ export function openItems(
      FROM journal_entries je
      JOIN journal_lines jl ON jl.entry_id = je.id
      WHERE je.tenant_id = ? AND je.status = 'posted'
+       AND je.reversal_of IS NULL
        AND je.entry_date >= ? AND je.entry_date <= ?
        AND jl.party_type = ?
        AND jl.side = ?

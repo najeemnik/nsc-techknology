@@ -122,8 +122,19 @@ Await Phase 2 instructions.
       attachments capped at 10 × 60k data-URLs, kind-based classification).
 - [x] New businesses get accounting defaults eagerly (hooked into
       `POST /api/office4/businesses`); lazy init on all accounting routes.
-- [x] Tests: `server/tests/accounting.test.ts` (26 tests) — see TEST_RESULTS.md.
+- [x] Tests: `server/tests/accounting.test.ts` (32 tests) — see TEST_RESULTS.md.
 - [x] Docs updated (this file, PROJECT_CONTEXT, TEST_RESULTS, SECURITY_NOTES).
+
+## Phase 3 Audit (2026-12-19) — verified against original requirements
+
+Re-inspected the implementation (engine, statements, all four routers, migration + triggers)
+rather than the completion report. Six defects were reproduced with failing tests, then fixed:
+reversed-row immutability (migration `004_audit_fixes.sql`), account-deactivation guard for
+all accounts with activity, strict journal `side` validation, AR/AP open items no longer
+treated reversal contras as settlements, duplicate partner/register names → 409 instead of
+500, and zero counted/statement balances accepted. Full suite: **100/100**; typecheck and
+build clean; live spot-checks on :3000 passed. No missing Phase 3 requirements found;
+statement UI remains deferred to Phase 7 by scope.
 
 ## Not Implemented (deliberately — future phases)
 

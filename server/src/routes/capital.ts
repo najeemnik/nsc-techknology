@@ -137,6 +137,13 @@ capitalRouter.post('/partners', (req: AuthedRequest, res) => {
       res.status(400).json({ error: 'invalid_share' });
       return;
     }
+    const dup = db
+      .prepare('SELECT id FROM partners WHERE tenant_id = ? AND name = ?')
+      .get(tenantId, name.trim()) as { id: number } | undefined;
+    if (dup) {
+      res.status(409).json({ error: 'name_taken' });
+      return;
+    }
     const total = decAdd(ownershipSum(db, tenantId), own as Dec);
     if (decCmp(total, '100') > 0) {
       res.status(409).json({ error: 'ownership_exceeds_100' });
@@ -247,6 +254,13 @@ capitalRouter.patch('/partners/:id', (req: AuthedRequest, res) => {
     if (typeof name === 'string' && name.trim()) {
       if (name.length > 120) {
         res.status(400).json({ error: 'invalid_name' });
+        return;
+      }
+      const dup = db
+        .prepare('SELECT id FROM partners WHERE tenant_id = ? AND name = ? AND id <> ?')
+        .get(tenantId, name.trim(), partner.id) as { id: number } | undefined;
+      if (dup) {
+        res.status(409).json({ error: 'name_taken' });
         return;
       }
       db.prepare('UPDATE partners SET name = ? WHERE id = ? AND tenant_id = ?').run(name.trim(), partner.id, tenantId);

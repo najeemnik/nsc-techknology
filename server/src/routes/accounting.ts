@@ -71,6 +71,7 @@ function resolveLines(
       accountId = acc.id;
     }
     if (accountId === null) throw new AccountingError('account_not_found', 404);
+    if (line.side !== 'debit' && line.side !== 'credit') throw new AccountingError('invalid_side');
     return {
       accountId,
       side: line.side === 'credit' ? ('credit' as const) : ('debit' as const),
@@ -174,13 +175,14 @@ accountingRouter.post('/accounts/:id/toggle', (req: AuthedRequest, res) => {
       res.status(404).json({ error: 'not_found' });
       return;
     }
-    if (acc.is_system === 1 && acc.active === 1) {
-      // system accounts may be deactivated only when they have no activity
+    if (acc.active === 1) {
+      // an account may only be archived when it has no activity — statements,
+      // trial balance and the balance sheet all depend on its historical lines
       const used = db
         .prepare('SELECT 1 AS x FROM journal_lines WHERE account_id = ? LIMIT 1')
         .get(id) as { x: number } | undefined;
       if (used) {
-        res.status(403).json({ error: 'system_account_in_use' });
+        res.status(403).json({ error: acc.is_system === 1 ? 'system_account_in_use' : 'account_in_use' });
         return;
       }
     }

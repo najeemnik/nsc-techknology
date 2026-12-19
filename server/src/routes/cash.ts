@@ -11,7 +11,7 @@ import {
   lookupFx,
   postJournal,
 } from '../accounting.js';
-import { decAdd, decCmp, decMul, decSub, isValidAmount, type Dec } from '../decimal.js';
+import { decAdd, decCmp, decMul, decSub, isValidAmount, isValidDec, type Dec } from '../decimal.js';
 
 export const cashRouter = Router();
 cashRouter.use(requireAuth, requireRole('owner', 'manager'), requireModule('cash_bank'));
@@ -125,6 +125,13 @@ cashRouter.post('/registers', (req: AuthedRequest, res) => {
     }
     if (kind === 'bank' && (typeof bankName !== 'string' || !bankName.trim())) {
       res.status(400).json({ error: 'invalid_bank_name' });
+      return;
+    }
+    const dup = db.prepare('SELECT id FROM registers WHERE tenant_id = ? AND name = ?').get(tenantId, name.trim()) as
+      | { id: number }
+      | undefined;
+    if (dup) {
+      res.status(409).json({ error: 'name_taken' });
       return;
     }
     const created = withTransaction((c) => {
@@ -396,7 +403,12 @@ cashRouter.post('/closings', (req: AuthedRequest, res) => {
       res.status(400).json({ error: 'invalid_date' });
       return;
     }
-    if (counted !== undefined && counted !== null && (typeof counted !== 'string' || !isValidAmount(counted))) {
+    // counted is a BALANCE: zero is a legitimate count (empty cash box), negatives are not
+    if (
+      counted !== undefined &&
+      counted !== null &&
+      (typeof counted !== 'string' || !isValidDec(counted) || decCmp(counted as Dec, '0') < 0)
+    ) {
       res.status(400).json({ error: 'invalid_counted' });
       return;
     }
@@ -522,7 +534,12 @@ cashRouter.post('/reconciliation', (req: AuthedRequest, res) => {
       res.status(400).json({ error: 'invalid_date' });
       return;
     }
-    if (typeof statementBalance !== 'string' || !isValidAmount(statementBalance)) {
+    // statement balance is a BALANCE: zero is valid (empty account), negatives are not
+    if (
+      typeof statementBalance !== 'string' ||
+      !isValidDec(statementBalance) ||
+      decCmp(statementBalance as Dec, '0') < 0
+    ) {
       res.status(400).json({ error: 'invalid_statement_balance' });
       return;
     }

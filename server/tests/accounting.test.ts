@@ -1401,3 +1401,224 @@ describe('unauthorized financial access', () => {
     expect(unavail.body.module).toBe('accounting');
   });
 });
+
+describe('audit regressions (Phase 3 audit)', () => {
+  it('reversed journal entries stay immutable — trigger blocks UPDATE on reversed rows', async () => {
+    const owner = await ownerCookie();
+    const posted = await request(app)
+      .post('/api/accounting/journal')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-09-10',
+        description: 'to be reversed',
+        lines: [
+          { accountCode: '1010', side: 'debit', amount: '40' },
+          { accountCode: '4100', side: 'credit', amount: '40' },
+        ],
+      });
+    expect(posted.status).toBe(201);
+    const entryId = posted.body.entryId as number;
+    const reversed = await request(app)
+      .post(`/api/accounting/journal/${entryId}/reverse`)
+      .set('Cookie', owner)
+      .send({ date: '2026-09-11', reason: 'audit check' });
+    expect(reversed.status).toBe(201);
+
+    const db = getDb();
+    // the REVERSED original must be as immutable as a posted one
+    expect(() =>
+      db.prepare(`UPDATE journal_entries SET description = 'tampered' WHERE id = ?`).run(entryId),
+    ).toThrow(/posted_entry_immutable/);
+    // and it must be impossible to flip it back to posted (un-reverse)
+    expect(() =>
+      db.prepare(`UPDATE journal_entries SET status = 'posted' WHERE id = ?`).run(entryId),
+    ).toThrow(/posted_entry_immutable/);
+    // the contra entry (posted) is already covered by the posted guard
+    expect(() =>
+      db.prepare(`UPDATE journal_entries SET description = 'tampered' WHERE id = ?`).run(
+        reversed.body.entryId as number,
+      ),
+    ).toThrow(/posted_entry_immutable/);
+
+    const journal = await request(app).get('/api/accounting/journal').set('Cookie', owner);
+    const original = (journal.body.entries as { id: number; description: string; status: string }[]).find(
+      (e) => e.id === entryId,
+    )!;
+    expect(original.status).toBe('reversed');
+    expect(original.description).toBe('to be reversed');
+  });
+
+  it('refuses to deactivate an account that has journal activity', async () => {
+    const owner = await ownerCookie();
+    const created = await request(app)
+      .post('/api/accounting/accounts')
+      .set('Cookie', owner)
+      .send({ code: '6150', name: 'Audit Expense', type: 'expense' });
+    expect(created.status).toBe(201);
+    const accountId = created.body.id as number;
+
+    const posted = await request(app)
+      .post('/api/accounting/journal')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-09-12',
+        description: 'uses the custom account',
+        lines: [
+          { accountCode: '6150', side: 'debit', amount: '100' },
+          { accountCode: '1010', side: 'credit', amount: '100' },
+        ],
+      });
+    expect(posted.status).toBe(201);
+
+    // an account with a balance can never be archived — statements depend on it
+    const toggle = await request(app)
+      .post(`/api/accounting/accounts/${accountId}/toggle`)
+      .set('Cookie', owner);
+    expect(toggle.status).toBe(403);
+    expect(toggle.body.error).toBe('account_in_use');
+
+    // books still reconcile afterwards
+    const recon = await request(app).get('/api/accounting/statement-reconciliation').set('Cookie', owner);
+    expect(recon.status).toBe(200);
+    expect(recon.body.trialBalance.balanced).toBe(true);
+
+    // an unused account still toggles fine
+    const fresh = await request(app)
+      .post('/api/accounting/accounts')
+      .set('Cookie', owner)
+      .send({ code: '6160', name: 'Unused Expense', type: 'expense' });
+    const freshToggle = await request(app)
+      .post(`/api/accounting/accounts/${(fresh.body.id as number)}/toggle`)
+      .set('Cookie', owner);
+    expect(freshToggle.status).toBe(200);
+    expect(freshToggle.body.active).toBe(false);
+  });
+
+  it('rejects an invalid journal side instead of silently coercing it to debit', async () => {
+    const owner = await ownerCookie();
+    const res = await request(app)
+      .post('/api/accounting/journal')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-09-13',
+        description: 'typo in side',
+        lines: [
+          { accountCode: '1010', side: 'credit', amount: '100' },
+          { accountCode: '4100', side: 'banana', amount: '100' },
+        ],
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('invalid_side');
+  });
+
+  it('reversing one invoice does not close another open item (AR FIFO)', async () => {
+    const owner = await ownerCookie();
+    const partner = await request(app)
+      .post('/api/accounting/partners')
+      .set('Cookie', owner)
+      .send({ name: 'Kabul Customer', ownershipPercent: '0' });
+    expect(partner.status).toBe(201);
+    const partyId = partner.body.id as number;
+
+    const saleA = await request(app)
+      .post('/api/accounting/journal')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-09-14',
+        description: 'Sale A',
+        lines: [
+          { accountCode: '1100', side: 'debit', amount: '1000', partyType: 'customer', partyId },
+          { accountCode: '4100', side: 'credit', amount: '1000' },
+        ],
+      });
+    expect(saleA.status).toBe(201);
+    const saleB = await request(app)
+      .post('/api/accounting/journal')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-09-15',
+        description: 'Sale B',
+        lines: [
+          { accountCode: '1100', side: 'debit', amount: '500', partyType: 'customer', partyId },
+          { accountCode: '4100', side: 'credit', amount: '500' },
+        ],
+      });
+    expect(saleB.status).toBe(201);
+
+    // void Sale A — Sale B must remain fully open
+    const reversed = await request(app)
+      .post(`/api/accounting/journal/${saleA.body.entryId as number}/reverse`)
+      .set('Cookie', owner)
+      .send({ date: '2026-09-16', reason: 'voided invoice' });
+    expect(reversed.status).toBe(201);
+
+    const ar = await request(app).get('/api/accounting/statements/ar').set('Cookie', owner);
+    expect(ar.status).toBe(200);
+    expect(ar.body.total).toBe('500');
+    const items = ar.body.items as { description: string; openAmount: string }[];
+    expect(items).toHaveLength(1);
+    expect(items[0]!.description).toBe('Sale B');
+    expect(items[0]!.openAmount).toBe('500');
+  });
+
+  it('rejects duplicate partner and register names with 409, not 500', async () => {
+    const owner = await ownerCookie();
+    const first = await request(app)
+      .post('/api/accounting/partners')
+      .set('Cookie', owner)
+      .send({ name: 'Dup Partner', ownershipPercent: '0' });
+    expect(first.status).toBe(201);
+    const dupPartner = await request(app)
+      .post('/api/accounting/partners')
+      .set('Cookie', owner)
+      .send({ name: 'Dup Partner', ownershipPercent: '0' });
+    expect(dupPartner.status).toBe(409);
+    expect(dupPartner.body.error).toBe('name_taken');
+
+    const reg1 = await request(app)
+      .post('/api/accounting/registers')
+      .set('Cookie', owner)
+      .send({ name: 'Dup Register', kind: 'cash' });
+    expect(reg1.status).toBe(201);
+    const reg2 = await request(app)
+      .post('/api/accounting/registers')
+      .set('Cookie', owner)
+      .send({ name: 'Dup Register', kind: 'cash' });
+    expect(reg2.status).toBe(409);
+    expect(reg2.body.error).toBe('name_taken');
+  });
+
+  it('accepts zero counted balances and zero statement balances', async () => {
+    const owner = await ownerCookie();
+    const registers = await request(app).get('/api/accounting/registers').set('Cookie', owner);
+    const cashId = (registers.body.registers as { id: number; name: string }[]).find(
+      (r) => r.name === 'Cash on Hand',
+    )!.id;
+
+    // an empty cash box is a legitimate count
+    const close = await request(app)
+      .post('/api/accounting/closings')
+      .set('Cookie', owner)
+      .send({ registerId: cashId, date: '2026-09-17', counted: '0' });
+    expect(close.status).toBe(201);
+    expect(close.body.variance).toBe('0');
+
+    // a zero bank statement against a zero ledger balances exactly
+    const bank = await request(app)
+      .post('/api/accounting/registers')
+      .set('Cookie', owner)
+      .send({ name: 'Zero Bank', kind: 'bank', bankName: 'Azizi' });
+    expect(bank.status).toBe(201);
+    const recon = await request(app)
+      .post('/api/accounting/reconciliation')
+      .set('Cookie', owner)
+      .send({
+        registerId: bank.body.id as number,
+        date: '2026-09-17',
+        statementBalance: '0',
+        items: [],
+      });
+    expect(recon.status).toBe(201);
+    expect(recon.body.adjusted).toBe('0');
+  });
+});

@@ -110,3 +110,9 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   `GET /api/accounting/statement-reconciliation`. UI deferred to Phase 7.
 - **No invented tax rates or certification claims**; tax/legal settings remain the configurable
   general-settings fields from Phase 2 (`taxEnabled: false`, `taxRate: 0` defaults).
+- **Audit amendments (2026-12-19):** migration `004_audit_fixes.sql` makes `reversed` journal
+  rows fully immutable (only the posted → reversed transition is permitted); accounts with
+  journal activity can never be deactivated (403 `account_in_use`); journal `side` is strictly
+  validated; AR/AP open items ignore reversal entries entirely (`reversal_of IS NULL`) so a
+  void never touches unrelated open documents; duplicate partner/register names → 409
+  `name_taken`; cash counts and statement balances accept `0` (never negatives).

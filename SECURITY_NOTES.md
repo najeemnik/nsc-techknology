@@ -76,8 +76,13 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   404 `entry_not_found`; entry numbering is per-tenant (no cross-tenant information leak).
 - **Posted-data immutability (DB-enforced):** triggers abort UPDATE/DELETE on `posted`/`reversed`
   journal entries and their lines; the only permitted state change is `posted → reversed` by an
-  explicit, audited reversal that creates a contra entry. Tests attempt direct SQL tampering and
-  expect `posted_entry_immutable`. No permanent deletion path exists in the API.
+  explicit, audited reversal that creates a contra entry (migration `004_audit_fixes.sql`
+  closed the gap where reversed rows were still editable, including un-reversing them).
+  Tests attempt direct SQL tampering and expect `posted_entry_immutable`. No permanent
+  deletion path exists in the API.
+- **Account archival guard:** an account with any journal activity cannot be deactivated
+  (403 `account_in_use` / `system_account_in_use`), keeping trial balance, income statement
+  and balance sheet computable; deactivation only ever affects future postings.
 - **Atomicity:** journal posting, reversal, expense approve/pay (two legs), distributions,
   cash movements, and business-creation + accounting defaults each run in one transaction;
   rollback verified by test (failed payment leg leaves zero partial rows).
@@ -90,6 +95,11 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   body limit), ≤10 per expense; remote URLs are rejected and never fetched.
 - **No invented tax:** `taxEnabled=false`, `taxRate=0` defaults unchanged; no tax amounts are
   computed and no certification/regulatory claims appear anywhere in the product.
+- **Input strictness (audit):** journal `side` must be exactly `debit|credit` (no silent
+  coercion), duplicate partner/register names return 409 instead of a 500, and balances that
+  may legitimately be zero (cash count, bank statement) accept `0` while still rejecting
+  negatives. Reversal contra lines are excluded from AR/AP open-item FIFO so voiding one
+  document cannot close another.
 - **Audit coverage:** account created, journal posted/reversed, period closed, opening balances,
   FX rate set, register created, receipt/payment/transfer/deposit/withdrawal/exchange, cash
   closing + lock, reconciliation, partner/contribution/distribution/drawing, expense

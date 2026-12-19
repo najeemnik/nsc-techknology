@@ -1,9 +1,40 @@
 # TEST_RESULTS — NiK Smart Count
 
-**Phase 3 run:** 2026-12-19 · `npm test` — **94/94 PASSED**
-(26 foundation + 30 Office 4 + **26 accounting** + 12 client i18n/RTL).
+**Phase 3 run:** 2026-12-19 · `npm test` — **100/100 PASSED**
+(26 foundation + 30 Office 4 + **32 accounting** + 12 client i18n/RTL).
 Typecheck (server+client) PASSED, `vite build` PASSED,
 `npm audit --omit=dev` — 0 vulnerabilities (Phase 3 added **no new dependencies**).
+
+**Phase 3 audit (2026-12-19) —6 verified defects found by re-inspecting the implementation
+against its requirements; each reproduced with a failing test first, then fixed:**
+1. **Reversed journal rows were editable** — `trg_je_block_update` only guarded
+   `OLD.status='posted'`, so a `reversed` entry could be UPDATEd (including flipping
+   `status` back to `'posted'`). Fixed by migration `004_audit_fixes.sql`: the trigger now
+   covers `posted|reversed` and permits only the posted → reversed transition with all other
+   fields unchanged. Regression test attempts direct SQL tampering on the reversed original.
+2. **Non-system accounts with journal activity could be deactivated** — statements/trial
+   balance filter `active = 1`, so archiving a used account made
+   `statement-reconciliation` throw `balance_sheet_out_of_balance` (500). Fixed: the
+   in-use guard now applies to **all** accounts (403 `account_in_use`; system accounts keep
+   their `system_account_in_use` code); unused accounts still toggle.
+3. **Invalid journal `side` silently coerced to `debit`** — a balanced entry with
+   `side: "banana"` posted 201. Fixed: `resolveLines` rejects anything other than
+   `debit|credit` with 400 `invalid_side`.
+4. **Reversing one AR invoice closed a different open invoice** — reversal contra lines
+   carried party tags and participated in FIFO as settlements. Fixed: `openItems` excludes
+   reversal entries (`reversal_of IS NULL`) from both tagged items and settlements;
+   reversed originals were already excluded by status, so voided documents net to zero
+   while unrelated open items stay open.
+5. **Duplicate partner/register names crashed with 500** (UNIQUE violations). Fixed:
+   pre-checks return 409 `name_taken` on create and on partner rename.
+6. **Zero balances were rejected as invalid** — `counted: "0"` (empty cash box) and
+   `statementBalance: "0"` returned 400 because `isValidAmount` excludes zero. Fixed:
+   both now accept zero via `isValidDec` + non-negative check (negatives still rejected).
+
+Audit regression tests: `server/tests/accounting.test.ts` → `describe('audit regressions
+(Phase 3 audit)')` (6 tests). Result after fixes: **100/100 green**, typecheck clean,
+build OK; live API spot-checks (invalid side 400, duplicate name 409, zero count 201,
+reconciliation still balanced) passed against a real server on :3000.
 
 **Phase 3 additions (`server/tests/accounting.test.ts`,26 tests — all required tests):**
 - **Debit = credit:** balanced post → 201 + trial-balance equality; unbalanced → 422
