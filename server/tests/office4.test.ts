@@ -312,10 +312,18 @@ describe('module control center', () => {
     for (const code of ['accounting', 'sales', 'purchases', 'inventory', 'employees', 'pc_builder', 'reports']) {
       expect(codes).toContain(code);
     }
-    // Phase 3 ships the finance core: exactly these modules flip to available.
-    const phase3 = ['accounting', 'cash_bank', 'expenses', 'capital_drawings'];
+    // Phases 3+4 ship the finance core and the trade core: exactly these are available.
+    const shipped = [
+      'accounting',
+      'cash_bank',
+      'expenses',
+      'capital_drawings',
+      'inventory',
+      'purchases',
+      'suppliers',
+    ];
     for (const m of res.body.modules as { code: string; availability: string }[]) {
-      if (phase3.includes(m.code)) expect(m.availability).toBe('available');
+      if (shipped.includes(m.code)) expect(m.availability).toBe('available');
       else expect(m.availability).toBe('unavailable');
     }
   });
@@ -671,8 +679,8 @@ describe('office 4 dashboard', () => {
     expect(b.businesses.total).toBeGreaterThanOrEqual(1);
     expect(b.users.owners).toBeGreaterThanOrEqual(1);
     expect(b.modules.total).toBeGreaterThanOrEqual(18);
-    // Phase 3 enables 4 finance modules; everything else stays unavailable.
-    expect(b.modules.unavailable).toBe(b.modules.total - 4);
+    // Phases 3+4 enable 7 modules (4 finance + inventory/purchases/suppliers); rest unavailable.
+    expect(b.modules.unavailable).toBe(b.modules.total - 7);
     expect(b.failedLogins24h).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(b.recentActivities)).toBe(true);
     expect(b.recentActivities.length).toBeGreaterThanOrEqual(1);

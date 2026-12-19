@@ -116,3 +116,60 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   not maintained.
 - Realized FX gain/loss on settlement differences is deferred to the sales/purchase phases;
   exchange itself ties both legs exactly.
+
+## Phase 4 additions — Products, Inventory, Purchases & Suppliers
+
+- **Authz matrix on every new router:** `/api/inventory`, `/api/purchases` and
+  `/api/suppliers` each run `requireAuth` → `requireRole('owner','manager')` (staff and
+  platform_admin → 403) → `requireModule(<code>)` (disabled 403 / unavailable 503).
+  Tenant isolation and role gating are asserted by tests; all queries filter `tenant_id`
+  and cross-tenant ids return 404.
+- **No unauthorized negative stock:** `issueStock` refuses to drive any stock key below
+  zero (409 `insufficient_stock`) inside the same transaction as its GL posting;
+  over-transfer, adjustment and count paths are covered by tests.
+- **Serial integrity (audit fix):** duplicate **active** serial → 409 `serial_duplicate`
+  with a DB-level backstop (partial unique index `idx_serial_active … WHERE active = 1`;
+  a direct-SQL duplicate INSERT is asserted to throw). Serialized products cannot move
+  quantity without naming units — purchases, adjustments and transfers require exact
+  serials (`serials_required` / `serial_qty_mismatch`) and validate each serial inside the
+  transaction (exists, `in_stock`, correct product, correct warehouse →
+  `serial_not_found` / `serial_not_in_stock` / `serial_wrong_warehouse`), so there is no
+  check-then-act window. Issues retire serials to inactive history (`active = 0`);
+  receipts upsert (reactivate or insert) — quantity and live-serial count cannot drift
+  apart. Physical counts reject nonzero variances on serialized products
+  (`serial_count_requires_adjustment`) because count lines carry no serials.
+- **Atomicity:** purchase posting (stock layers/levels + supplier balance + cash/register +
+  journal), supplier payments, advance issue/apply, adjustments (stock + serials + GL),
+  transfers (both legs + serial warehouse move) and count posting each run in one
+  `BEGIN IMMEDIATE` transaction. Rollback verified by the closed-period purchase test;
+  the concurrency test proves exactly one winner per serial and per stock.
+- **Attachment hygiene:** purchase attachments mirror expense attachments — ≤10 items,
+  each `data:image/…;base64` ≤60,000 chars with a non-empty name ≤100 chars; remote URLs
+  are rejected and never fetched (body limit still applies).
+- **Input strictness:** product specs validated against the category `spec_schema`
+  (unknown keys / missing required → 400 `invalid_spec`); serial format and in-line
+  duplicate checks; route-level date and adjustment-reason whitelists
+  (`damage|writeoff|correction|found|other`); money through `isValidAmount` /
+  `isValidDec` (exact decimals, no floats).
+- **Audit coverage (12 actions):** `inventory.product_created`, `category_created`,
+  `supplier_created`, `purchase_posted`, `supplier_payment`, `supplier_advance_applied`,
+  `po_created`, `po_received`, `transfer`, `adjustment`, `count_created`, `count_posted` —
+  each with tenant, user, IP and details. Warehouse/brand/model edits, product updates and
+  reservation changes are **not** yet audited (follow-up below).
+- **No invented tax rates or certification claims** — Phase 4 computes no tax; the
+  `taxEnabled=false` / `taxRate=0` defaults are unchanged.
+
+## Known gaps / follow-ups (Phase 4)
+
+- Serial enforcement covers purchases, adjustments, transfers and counts; **sales issues**
+  (Phase 5) must reuse the same helpers before serialized stock can leave via invoices.
+- Purchase/sales **returns** are not built yet (no return documents, no restock path);
+  written-off serials re-enter through re-purchase or positive adjustment only.
+- Purchase attachments are stored as data-URLs and validated (type/size/count) but are
+  not virus-scanned — same posture as expense attachments.
+- Supplier statement is a **service + API** only (UI deferred to Phase 7, matching AR/AP
+  statements); no email/PDF delivery anywhere.
+- Reservation rows are advisory (reserved/available shown and enforced in listing);
+  expiry/release scheduling is not automated.
+- Audit trail covers 12 Phase 4 actions (see above) but not yet warehouse/brand/model
+  edits, product updates/deletes or reservation changes.

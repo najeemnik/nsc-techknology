@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getDb, withTransaction } from '../db.js';
 import { audit } from '../audit.js';
 import { ensureAccountingDefaults } from '../accounting.js';
+import { ensureInventoryDefaults } from '../inventory.js';
 import { hashPassword, generateTempPassword, validatePasswordStrength, verifyPassword } from '../password.js';
 import { revokeAllUserSessions, revokeTenantSessions, type Role } from '../auth.js';
 import { clientIp, requireAuth, requireRole, type AuthedRequest } from '../middleware.js';
@@ -148,6 +149,8 @@ office4BusinessesRouter.post('/businesses', (req: AuthedRequest, res) => {
     });
     // Phase 3: every new business gets its accounting defaults (chart, register, periods)
     ensureAccountingDefaults(c, tenantId);
+    // Phase 4: catalog templates + default warehouse
+    ensureInventoryDefaults(c, tenantId);
     const tenant = c.prepare('SELECT * FROM tenants WHERE id = ?').get(tenantId) as Record<string, unknown>;
     const owner = c.prepare(`SELECT * FROM users WHERE tenant_id = ? AND role = 'owner'`).get(tenantId) as Record<
       string,

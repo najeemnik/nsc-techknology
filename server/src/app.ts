@@ -13,6 +13,9 @@ import { accountingRouter } from './routes/accounting.js';
 import { cashRouter } from './routes/cash.js';
 import { capitalRouter } from './routes/capital.js';
 import { expensesRouter } from './routes/expenses.js';
+import { inventoryRouter } from './routes/inventory.js';
+import { suppliersRouter } from './routes/suppliers.js';
+import { purchasesRouter } from './routes/purchases.js';
 import { securityHeaders } from './middleware.js';
 
 export function createApp(): express.Express {
@@ -37,6 +40,9 @@ export function createApp(): express.Express {
   app.use('/api/accounting', cashRouter);
   app.use('/api/accounting', capitalRouter);
   app.use('/api/accounting', expensesRouter);
+  app.use('/api/inventory', inventoryRouter);
+  app.use('/api/suppliers', suppliersRouter);
+  app.use('/api/purchases', purchasesRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });

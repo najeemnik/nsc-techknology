@@ -368,11 +368,28 @@ export function openItems(
   db: Db,
   tenantId: number,
   kind: 'ar' | 'ap',
-  opts: StatementOptions = {},
-): { items: { entryId: number; entryNo: number; date: string; partyName: string | null; partyType: string | null; openAmount: Dec; description: string }[]; total: Dec } {
+  opts: StatementOptions & { partyId?: number } = {},
+): {
+  items: {
+    entryId: number;
+    entryNo: number;
+    date: string;
+    partyName: string | null;
+    partyType: string | null;
+    partyId: number | null;
+    openAmount: Dec;
+    description: string;
+    dueDate?: string | null;
+  }[];
+  total: Dec;
+} {
   const from = opts.from ?? '0000-01-01';
   const to = opts.to ?? '9999-12-31';
   const partyType = kind === 'ar' ? 'customer' : 'supplier';
+  const partyFilter = opts.partyId !== undefined ? ' AND jl.party_id = ?' : '';
+  // AR/AP subledger lives only on the 1100/2100 accounts: party-tagged lines on
+  // other accounts (e.g. supplier advances on 1150) must not affect open items.
+  const subledgerCode = kind === 'ar' ? '1100' : '2100';
   // tagged originals
   const tagged = rows<{
     entry_id: number;
@@ -389,39 +406,54 @@ export function openItems(
             jl.party_id,
             CASE jl.party_type
               WHEN 'customer' THEN (SELECT name FROM partners WHERE id = jl.party_id)
-              WHEN 'supplier' THEN (SELECT name FROM partners WHERE id = jl.party_id)
+              WHEN 'supplier' THEN (SELECT name FROM suppliers WHERE id = jl.party_id)
               ELSE NULL END AS party_name,
             COALESCE(GROUP_CONCAT(CASE WHEN jl.side = 'debit'  THEN jl.amount_func END), '') AS d,
             COALESCE(GROUP_CONCAT(CASE WHEN jl.side = 'credit' THEN jl.amount_func END), '') AS c
      FROM journal_entries je
      JOIN journal_lines jl ON jl.entry_id = je.id
+     JOIN accounts a ON a.id = jl.account_id
      WHERE je.tenant_id = ? AND je.status = 'posted'
        AND je.reversal_of IS NULL
        AND je.entry_date >= ? AND je.entry_date <= ?
+       AND a.code = ?
        AND ((? = 'ar' AND jl.side = 'debit'  AND jl.party_type = 'customer')
          OR (? = 'ap' AND jl.side = 'credit' AND jl.party_type = 'supplier'))
+       ${partyFilter}
      GROUP BY je.id, jl.party_id
      ORDER BY je.entry_date, je.id`,
-    [tenantId, from, to, kind, kind],
+    [tenantId, from, to, subledgerCode, kind, kind, ...(opts.partyId !== undefined ? [opts.partyId] : [])],
   );
   const splitDec = (s: string): Dec => {
     let acc: Dec = '0';
     for (const v of s.split(',').filter(Boolean)) acc = decAdd(acc, v);
     return acc;
   };
-  // settlements: opposite-side party-tagged lines (AR: credits; AP: debits)
+  // settlements: opposite-side party-tagged lines on the subledger account only
+  // (AR: credits to 1100; AP: debits to 2100) — advances on 1150 don't settle AP
   const settlements = rows<{ party_id: number | null; amt: string }>(
     db,
     `SELECT jl.party_id, jl.amount_func AS amt
      FROM journal_entries je
      JOIN journal_lines jl ON jl.entry_id = je.id
+     JOIN accounts a ON a.id = jl.account_id
      WHERE je.tenant_id = ? AND je.status = 'posted'
        AND je.reversal_of IS NULL
        AND je.entry_date >= ? AND je.entry_date <= ?
+       AND a.code = ?
        AND jl.party_type = ?
        AND jl.side = ?
+       ${partyFilter}
      ORDER BY je.entry_date, je.id`,
-    [tenantId, from, to, partyType, kind === 'ar' ? 'credit' : 'debit'],
+    [
+      tenantId,
+      from,
+      to,
+      subledgerCode,
+      partyType,
+      kind === 'ar' ? 'credit' : 'debit',
+      ...(opts.partyId !== undefined ? [opts.partyId] : []),
+    ],
   );
   // FIFO allocation: settle oldest tagged items first, per party
   const openByEntry = new Map<number, Dec>();
@@ -460,6 +492,7 @@ export function openItems(
         date: t.date,
         partyName: t.party_name,
         partyType,
+        partyId: t.party_id,
         openAmount: openByEntry.get(id) ?? '0',
         description: t.description,
       };

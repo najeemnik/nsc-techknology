@@ -1,5 +1,37 @@
 # TEST_RESULTS — NiK Smart Count
 
+**Phase 4 run:** 2026-12-19 · `npm test` — **123/123 PASSED**
+(26 foundation + 30 Office 4 + 32 accounting + **11 inventory** + **12 purchases** +
+12 client i18n/RTL). Typecheck (server+client) PASSED, `vite build` PASSED,
+`npm audit --omit=dev` — 0 vulnerabilities (Phase 4 added **no new dependencies**).
+
+**Phase 4 serial-integrity audit (2026-12-19) — one defect confirmed by live smoke plus
+two latent gaps of the same class; each fixed with the regression test written first:**
+1. **Orphaned serials (confirmed in live smoke)** — a negative adjustment on a
+   `track_serials` product without `serials` decremented quantity to 0 while the serial row
+   stayed `in_stock` forever, and the still-active row then blocked re-receiving that
+   serial. Fixed: tracked products must name every unit on purchases, adjustments and
+   transfers (`serials_required` / `serial_qty_mismatch`), validated inside the transaction
+   (exists + `in_stock` + this product + this warehouse → `serial_not_found` /
+   `serial_not_in_stock` / `serial_wrong_warehouse`); issues retire the row to inactive
+   history (`status='retired'`, `active=0`), so a written-off serial re-enters later as a
+   fresh active row instead of being permanently blacklisted.
+2. **Positive adjustments silently dropped new serials** — `markSerials` was UPDATE-only,
+   so a "found" unit's serial row was never created (qty and serials diverged in the other
+   direction). Fixed: receipts upsert — reactivate a dormant row or INSERT one with
+   warehouse/condition/ownership/cost/source.
+3. **Count variances moved serialized quantity without naming units** — count lines carry
+   no serials. Fixed: any nonzero variance on a serialized product is rejected
+   (`serial_count_requires_adjustment` at count creation **and** at posting); zero-variance
+   confirmation counts remain allowed, discrepancies must go through adjustments.
+
+Regression test: `inventory.test.ts` → `requires and validates serials on serialized stock
+movements (no orphaned serials)` — purchase/adjustment/count/transfer guards, write-off →
+retire → re-receive → duplicate-active 409, serial follows its transfer, stock qty = live
+serial count at every step. Live retest on :3000: all guards returned the expected codes,
+re-receiving a written-off serial succeeded, TB 218,400 = 218,400 and
+BS 53,800 = 53,800 after the whole sequence.
+
 **Phase 3 run:** 2026-12-19 · `npm test` — **100/100 PASSED**
 (26 foundation + 30 Office 4 + **32 accounting** + 12 client i18n/RTL).
 Typecheck (server+client) PASSED, `vite build` PASSED,
@@ -183,3 +215,30 @@ reset-token hygiene, timing equalization, asset 404, toggle label).
 live-server checks PASSED (favicon, `logo-app.png`, `logo-creator.png` served 200; bundle references
 both logos; new palette present in built CSS). Visual appearance in a browser — NOT TESTED
 (no browser automation available); code-reviewed against `docs/design-reference.jpg`.
+
+## Phase 4 — required-scenario coverage (`purchases.test.ts` 12 + `inventory.test.ts` 11)
+
+| Required scenario | Test(s) |
+|---|---|
+| Cash purchase | cash purchase updates inventory, cash and the ledger atomically (AP stays zero) |
+| Credit purchase | credit purchase creates AP with due date; supplier payment settles it |
+| Partial purchase | partial purchase splits cash and AP, then a supplier payment closes the balance |
+| Landed cost | computes landed cost exactly: 20,000 goods + 500 transport + 200 other = 20,700 inventory; capitalizes eligible costs and expenses ineligible ones to the P&L |
+| Inventory valuation | FIFO, weighted average and specific identification (inventory); GL 1200 = stock value proven through purchase → payment (purchases integration) |
+| Warehouse transfers | transfers stock between warehouses, conserving value and preventing over-transfer; serials follow the stock |
+| Duplicate serials | prevents duplicate active serial numbers (API 409 + direct-SQL backstop expects the partial unique index to throw) |
+| Stock adjustments | posts authorized stock adjustments with GL entries and blocks negative stock; serialized-movement regression (serials_required / wrong-warehouse / retire → re-receive) |
+| Supplier balances | tracks supplier balances across multiple invoices and FIFO payments; advance payments recorded as an asset and applied to purchases |
+| Accounting integration | keeps the whole ledger consistent through purchase → payment; supplier price history; PO → goods received → invoice atomically |
+| Concurrent operations | handles concurrent operations: sequential numbering, one winner per serial and per stock |
+| Transaction rollback | rolls back the entire purchase when the accounting leg fails (closed period) |
+| Physical counts | snapshot, variance posting, lock, double-post 409; serialized variance gate |
+| Products/dynamic forms | category schemas seeded and specs validated (snake_case keys); brands/models/variants/barcodes/QR; image size+count caps |
+| Reservations/thresholds | respects reservations, minimum thresholds and slow-moving stock |
+| Multi-tenant/roles | isolates tenants and enforces roles/module gating on inventory routes |
+
+**Live API smoke (Phase 4, server on :3000, curl):** login → category/spec create →
+supplier → credit purchase 20,700 (landed 700 split) → valuation 20,700 → AP 20,700 →
+payment → AP 10,700 `partial` → advance 5,000 + apply → transfers with real movement ids →
+duplicate serial 409 → adjustments/counts → invalid_spec → **serial-integrity retest
+(all guards + re-receipt)** → TB/BS balanced after every operation.

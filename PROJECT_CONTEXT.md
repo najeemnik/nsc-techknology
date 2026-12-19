@@ -116,3 +116,52 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   validated; AR/AP open items ignore reversal entries entirely (`reversal_of IS NULL`) so a
   void never touches unrelated open documents; duplicate partner/register names → 409
   `name_taken`; cash counts and statement balances accept `0` (never negatives).
+
+## Phase 4 Decisions — Products, Inventory, Purchases & Suppliers
+
+- **No separate accounting engine:** every Phase 4 money movement posts through the Phase 3
+  `postJournal` (exact BigInt scale-6 decimals, open-period enforcement, per-tenant entry
+  numbers, immutability triggers). Inventory value lives in account 1200; tests assert
+  GL 1200 = stock-ledger value after each flow.
+- **Single schema (migration `005_products_purchases.sql`):** product_categories (+
+  `spec_schema`), products (+ brands/models/variants/barcodes/QR/images/condition/
+  valuation_method/track_serials/min_stock), suppliers (+contacts, price history),
+  warehouses, stock_levels/stock_layers/stock_movements, stock_adjustments (+lines),
+  stock_transfers (+lines), stock_counts (+lines), stock_reservations, serial_numbers,
+  purchase_orders, purchases (+lines/expenses/attachments), goods_receipts, supplier
+  advances (account 1150).
+- **Dynamic forms by category:** `spec_schema` is a JSON list of `{key,label,type,required}`
+  with **snake_case keys** (`battery_health`, `serial_number`, `ddr_generation`, …) — the
+  client renders forms from the schema; the server validates product `spec` against it
+  (unknown key / missing required → 400 `invalid_spec`). Six default categories (laptop,
+  gpu, ram, storage, cpu, accessory) + the default warehouse are seeded idempotently by
+  `ensureInventoryDefaults`.
+- **Serial discipline (Phase 4 audit fix, 2026-12-19):** for `track_serials` products every
+  quantity movement must name its units. Purchases, adjustments and transfers require
+  `serials` with exact length (`serials_required` / `serial_qty_mismatch`), validated
+  inside the transaction (exists + `in_stock` + this product + this warehouse →
+  `serial_not_found` / `serial_not_in_stock` / `serial_wrong_warehouse`). Issues retire the
+  row to **inactive history** (`status='retired'`, `active=0` — the partial unique index
+  covers only `active = 1`, so a written-off serial may legitimately re-enter as a fresh
+  active row); receipts **upsert** (reactivate a dormant row or INSERT with warehouse/
+  condition/ownership/cost/source — never a silent no-op). Physical counts reject any
+  nonzero variance on serialized products (`serial_count_requires_adjustment` — count lines
+  carry no serials, so discrepancies must go through adjustments); zero-variance
+  confirmation counts remain allowed. Duplicate **active** serial → 409 `serial_duplicate`,
+  backed by the DB partial unique index.
+- **Landed cost:** eligible acquisition expenses (freight/customs/loading/insurance/other)
+  allocate to purchase lines (remainder to the last line) and capitalize into stock value —
+  20,000 + 500 + 200 = 20,700 AFN is the tested example; ineligible expenses post to the
+  P&L. Purchase posting is one transaction: stock layers/levels + supplier balance (2100) +
+  cash/register + journal entry, rolled back as a whole.
+- **Valuation:** FIFO layers (default), weighted average, or specific-ID (serial `cost`)
+  per product; transfers conserve value exactly; non-owned stock (custody/consignment) is
+  always valued at 0 and never touches 1200.
+- **Supplier advances:** account **1150** (asset); issuance Dr1150 / Cr cash, application
+  Dr2100 / Cr1150 — excluded from AP open items so advances never mask invoice balances.
+- **Route authorization:** `/api/inventory`, `/api/purchases`, `/api/suppliers` each use
+  `requireAuth` + `requireRole('owner','manager')` + `requireModule(<code>)`; validation
+  failures are stable snake_case codes with 400/404/409 statuses.
+- **Purchase attachments:** ≤10 items, each a `data:image/…;base64` URL ≤60,000 chars with
+  a non-empty name ≤100 chars (same convention as expense attachments); remote URLs are
+  rejected and never fetched.

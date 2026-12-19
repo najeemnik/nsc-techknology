@@ -45,6 +45,7 @@ export interface PostJournalInput {
 export const SYSTEM_ACCOUNTS: { code: string; name: string; type: string; subtype: string }[] = [
   { code: '1010', name: 'Cash on Hand', type: 'asset', subtype: 'cash' },
   { code: '1100', name: 'Accounts Receivable', type: 'asset', subtype: 'ar' },
+  { code: '1150', name: 'Supplier Advances', type: 'asset', subtype: 'advances' },
   { code: '1200', name: 'Inventory', type: 'asset', subtype: 'inventory' },
   { code: '1500', name: 'Fixed Assets', type: 'asset', subtype: 'fixed' },
   { code: '2100', name: 'Accounts Payable', type: 'liability', subtype: 'ap' },

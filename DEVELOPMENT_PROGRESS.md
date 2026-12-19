@@ -136,14 +136,57 @@ treated reversal contras as settlements, duplicate partner/register names → 40
 build clean; live spot-checks on :3000 passed. No missing Phase 3 requirements found;
 statement UI remains deferred to Phase 7 by scope.
 
+## Phase 4 — Products, Inventory, Purchases & Suppliers (COMPLETE)
+
+- [x] Migration `005_products_purchases.sql`: product categories with dynamic `spec_schema`,
+      products (brands/models/variants/barcodes/QR/images/condition/valuation method/
+      serial tracking/min stock), suppliers (+contacts, price history), warehouses,
+      stock levels/layers/movements, adjustments, transfers, counts, reservations,
+      serial_numbers (partial unique index on active serials), purchase orders, purchases
+      (+lines, eligible/ineligible expenses, attachments), goods receipts, supplier
+      advances (account 1150).
+- [x] `server/src/inventory.ts`: category-spec validation (snake_case keys), product CRUD
+      with dynamic specs, brands/models/barcodes/QR/images (size+count caps), warehouses,
+      stock levels with reserved/available, low-stock + slow-moving filters, value-
+      conserving transfers (real `movementIds`), GL-backed adjustments (negative-stock
+      guard), physical counts (snapshot → variance posting → lock), serial lifecycle
+      (require → validate → retire-to-history / upsert-on-receipt), FIFO / weighted
+      average / specific-ID valuation.
+- [x] `server/src/purchases.ts`: cash/credit/partial purchases, PO → goods receive,
+      landed-cost capitalization (remainder-to-last-line allocation), supplier payments
+      (FIFO settlement), advances (issue/apply), price history, warranty, attachments,
+      atomic stock + AP + cash + journal posting; `server/src/routes/suppliers.ts`
+      profiles, contacts, purchase history, statement (services; UI stays deferred).
+- [x] Routers mounted at `/api/inventory`, `/api/purchases`, `/api/suppliers` —
+      `requireAuth` + `requireRole('owner','manager')` + `requireModule(...)`; Office 4
+      module matrix now exposes 7 available modules; `statements.ts` AP open items know
+      supplier advances (1150) and subledger accounts.
+- [x] Tests: `purchases.test.ts` (12) + `inventory.test.ts` (11) covering every required
+      scenario — see TEST_RESULTS.md. Full suite **123/123**, typecheck 0, build OK,
+      `npm audit --omit=dev` 0 vulnerabilities (no new dependencies).
+- [x] Phase 4 defects fixed (found by re-inspection + live smoke, each fixed then
+      retested): missing `serial_numbers` migration object; `source_type`→`source`
+      column naming; supplier code >20 chars; adjustment/count INSERTs missing
+      `tenant_id`; `/stock/low` HAVING without GROUP BY; `written_off`→`retired` status;
+      supplier advances counted as AP settlements; PO receive collapsing duplicate
+      product lines; `GET /api/purchases/orders` shadowed by `/:id` (numeric guard +
+      `next()`); transfer `movementIds:[0]` placeholder → real ids; **orphaned serials**
+      (live-smoke finding): tracked-product purchases/adjustments/transfers now require
+      exact serials with in-transaction validation, issues retire serials to inactive
+      history so re-receipt works, positive adjustments upsert serial rows, and count
+      variances on serialized products are rejected — regression test added.
+- [x] Docs updated (this file, PROJECT_CONTEXT, TEST_RESULTS, SECURITY_NOTES).
+
 ## Not Implemented (deliberately — future phases)
 
-Purchases, sales, returns, inventory valuation (stock ledger), customers/suppliers CRUD
-(partners table exists for AR/AP tagging), employees, warranty/repair, PC Builder,
-reports/dashboards UI (statement **services** shipped in Phase 3), invoices/PDF, scheduled
-notifications, PWA/offline, email delivery, expense recurrence **scheduler** (interval is
-stored; no background job yet).
+Sales/customers/AR invoices, purchase/sales returns, employees, warranty & repair
+workflow (warranty dates are stored on serials/purchases only), PC Builder,
+reports/dashboards UI (statement **services** shipped in Phase 3; supplier statement
+**service** shipped in Phase 4), invoices/PDF, scheduled notifications, PWA/offline,
+email delivery, expense recurrence **scheduler** (interval is stored; no background job
+yet), serialized-product enforcement for sales issues (Phase 5 will consume the same
+serial helpers).
 
 ## Next
 
-Await Phase 4 instructions.
+Await Phase 5 instructions.
