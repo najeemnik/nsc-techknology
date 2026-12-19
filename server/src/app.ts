@@ -1,0 +1,37 @@
+import express from 'express';
+import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { authRouter } from './routes/auth.js';
+import { office4Router } from './routes/office4.js';
+import { ownerRouter } from './routes/owner.js';
+import { securityHeaders } from './middleware.js';
+
+export function createApp(): express.Express {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  app.use(express.json({ limit: '64kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok', service: 'nik-smart-count', version: '0.1.0' });
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/office4', office4Router);
+  app.use('/api/owner', ownerRouter);
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
+
+  // Serve the built SPA in production; API-only in development (Vite dev server proxies /api).
+  const clientDist = join(process.cwd(), 'dist-client');
+  if (existsSync(clientDist)) {
+    app.use(express.static(clientDist));
+    app.get(/^(?!\/api\/).*/, (_req, res) => {
+      res.sendFile(join(clientDist, 'index.html'));
+    });
+  }
+
+  return app;
+}

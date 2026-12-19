@@ -1,0 +1,42 @@
+# PROJECT_CONTEXT — NiK Smart Count
+
+**Application:** NiK Smart Count — Simple Store Management System (حسابی هوشمند نیک — سیستم اداره ساده دوکان)
+**Developer:** Ahmad Najeem Nik — احمد نجیم نیک
+**Target:** Computer/laptop/electronics retailers in Afghanistan; later other retail verticals.
+
+## Locked Decisions
+
+- **Stack:** TypeScript everywhere. React 19 + Vite client, Express 5 API, Node 22 runtime.
+- **Database:** ACID relational, parameterized SQL, migration files in `db/migrations/`. The
+  `server/src/db.ts` adapter currently runs on Node's built-in SQLite (`node:sqlite`) because this
+  environment has no PostgreSQL server; the schema is written in dialect-neutral SQL so it ports to
+  PostgreSQL with a driver swap in `db.ts` + dialect touch-ups. No LocalStorage financial data —
+  LocalStorage is used only for UI preferences (language, theme).
+- **Multi-tenancy:** `tenants` table; every business user row carries `tenant_id`; platform
+  (Office 4) users have `tenant_id IS NULL` enforced by CHECK. All business queries are
+  tenant-scoped server-side; the API never accepts a tenant id from the client.
+- **Auth:** scrypt password hashing, server-side sessions (HttpOnly cookie, SHA-256 token stored),
+  TOTP MFA (RFC 6238, dependency-free) mandatory for Office 4 admins before any protected route.
+- **Two portals:** Business Owner login at `/` (no link to Office 4 anywhere in its UI);
+  Office 4 login at `/office4/login`. Enforcement is server-side: role checks return 401/403,
+  hiding the URL is explicitly not the control.
+- **Transactions:** `withTransaction()` — BEGIN IMMEDIATE / COMMIT / ROLLBACK; audit rows are
+  written in the same transaction as the action they describe (`server/src/audit.ts`).
+- **i18n:** English default, Persian/Dari and Pashto RTL; centralized JSON resources
+  (`client/src/locales/`), `dir` applied on `<html>`, instant switching, `Intl` formatting.
+- **Design system:** single stylesheet `client/src/styles.css` — tokens (color/typography/spacing/
+  radius/shadow/motion), light+dark themes, buttons, inputs, cards, tables, badges, sidebar,
+  mobile drawer nav, loading/error states, `prefers-reduced-motion` support.
+
+## Environment Notes
+
+- No PostgreSQL, no outbound package hosts other than npm registry; no browser automation
+  (Playwright browsers cannot be downloaded) — visual/responsive checks are manual.
+- Dev: `npm run dev` (API :3000, Vite :5173 proxying `/api`).
+- Seed: `npm run seed` (demo tenant, owner, Office 4 admin with TOTP secret printed once).
+- Tests: `npm test` (Vitest, in-memory DB, `server/tests/`).
+
+## Phase Plan
+
+Nine sequential phases (master brief). Accounting, purchases, sales, and all business modules are
+out of scope until their phase instructions arrive. Phase 1 = foundation only.

@@ -1,0 +1,118 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { Db } from './db.js';
+
+export type Role = 'platform_admin' | 'owner' | 'manager' | 'staff';
+
+export interface SessionUser {
+  id: number;
+  tenantId: number | null;
+  email: string;
+  role: Role;
+  status: string;
+  mfaEnabled: boolean;
+}
+
+export const SESSION_COOKIE = 'nsc_session';
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export function generateToken(): string {
+  return randomBytes(32).toString('hex');
+}
+
+export function sessionTtlHours(): number {
+  return Number(process.env.SESSION_TTL_HOURS ?? 12);
+}
+
+export function createSession(
+  db: Db,
+  userId: number,
+  opts: { ip?: string | null; userAgent?: string | null; mfaVerified?: boolean; ttlHours?: number } = {},
+): string {
+  const token = generateToken();
+  const ttl = opts.ttlHours ?? sessionTtlHours();
+  db.prepare(
+    `INSERT INTO sessions (user_id, token_hash, mfa_verified, expires_at, ip, user_agent)
+     VALUES (?, ?, ?, datetime('now', ?), ?, ?)`,
+  ).run(
+    userId,
+    hashToken(token),
+    opts.mfaVerified === false ? 0 : 1,
+    `+${ttl} hours`,
+    opts.ip ?? null,
+    opts.userAgent ?? null,
+  );
+  return token;
+}
+
+export function findSessionUser(db: Db, token: string): (SessionUser & { sessionId: number; mfaVerified: boolean }) | null {
+  const row = db
+    .prepare(
+      `SELECT s.id AS session_id, s.mfa_verified, s.expires_at, s.revoked_at,
+              u.id AS user_id, u.tenant_id, u.email, u.role, u.status, u.mfa_enabled
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?`,
+    )
+    .get(hashToken(token)) as
+    | {
+        session_id: number;
+        mfa_verified: number;
+        expires_at: string;
+        revoked_at: string | null;
+        user_id: number;
+        tenant_id: number | null;
+        email: string;
+        role: Role;
+        status: string;
+        mfa_enabled: number;
+      }
+    | undefined;
+  if (!row) return null;
+  if (row.revoked_at) return null;
+  if (new Date(row.expires_at.replace(' ', 'T') + 'Z').getTime() <= Date.now()) return null;
+  if (row.status !== 'active') return null;
+  return {
+    id: row.user_id,
+    tenantId: row.tenant_id,
+    email: row.email,
+    role: row.role,
+    status: row.status,
+    mfaEnabled: row.mfa_enabled === 1,
+    sessionId: row.session_id,
+    mfaVerified: row.mfa_verified === 1,
+  };
+}
+
+export function revokeSession(db: Db, sessionId: number): void {
+  db.prepare(`UPDATE sessions SET revoked_at = datetime('now') WHERE id = ? AND revoked_at IS NULL`).run(sessionId);
+}
+
+export function revokeAllUserSessions(db: Db, userId: number): void {
+  db.prepare(`UPDATE sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL`).run(userId);
+}
+
+export function markMfaVerified(db: Db, sessionId: number): void {
+  db.prepare(
+    `UPDATE sessions SET mfa_verified = 1, expires_at = datetime('now', ?) WHERE id = ?`,
+  ).run(`+${sessionTtlHours()} hours`, sessionId);
+}
+
+export function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+export function sessionCookie(token: string): string {
+  const secure = process.env.COOKIE_SECURE === 'true' ? '; Secure' : '';
+  return `${SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${sessionTtlHours() * 3600}${secure}`;
+}
+
+export const CLEAR_COOKIE = `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`;

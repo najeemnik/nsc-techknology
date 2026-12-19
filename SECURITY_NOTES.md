@@ -1,0 +1,38 @@
+# SECURITY_NOTES — NiK Smart Count
+
+Phase 1 baseline. Not a claim of being vulnerability-free; independent review recommended.
+
+## Implemented controls
+
+- **Password storage:** scrypt (N=16384, r=8, p=1), 16-byte random salt per hash, constant-time
+  compare. Strength policy: ≥8 chars, letter + digit.
+- **Sessions:** opaque 256-bit random token; only SHA-256 hash stored; HttpOnly + SameSite=Lax
+  cookie (Secure via `COOKIE_SECURE=true`); server-side expiry (`SESSION_TTL_HOURS`) and revocation
+  (logout, password reset revokes all user sessions).
+- **Login hardening:** 5 failed attempts / 15 min per email → lockout (429) even for correct
+  password; every attempt recorded (`login_attempts`); failures audited.
+- **Account enumeration:** password-reset endpoint always returns the same generic response.
+- **Reset tokens:** 32-byte random, SHA-256 stored, 1-hour expiry, single-use, session revoking.
+  Phase 1 logs the token server-side only (no email provider yet).
+- **MFA:** RFC 6238 TOTP implemented in-repo (no dependency); Office 4 admins must pass MFA before
+  *any* Office 4 route; unverified sessions get 401 `mfa_required`; wrong codes audited.
+- **Portal separation:** Office 4 routes require session + `platform_admin` role (401/403 server
+  side); Owner login rejects `platform_admin` credentials; Owner login page contains no Office 4
+  link; URL obscurity is not relied upon.
+- **Tenant isolation:** tenant id taken only from the session user; CHECK constraint pins
+  `platform_admin` to `tenant_id IS NULL`; all business queries scoped by session tenant.
+- **API hygiene:** JSON 404 for unknown API routes; body limit 64 KB; no `X-Powered-By`;
+  CSP (`default-src 'self'`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`.
+- **Audit logging:** login success/failure, MFA, logout, password reset events with user/tenant/IP;
+  written inside the same transaction as the action.
+- **Secrets:** environment variables (`.env.example` provided); seed credentials must be changed
+  after first use.
+
+## Known gaps / follow-ups
+
+- No email/SMS delivery for reset or notifications (Phase-appropriate; wire a provider later).
+- No HTTPS termination in-app (deploy behind TLS; set `COOKIE_SECURE=true`).
+- Rate limiting is per-email (no global per-IP cap yet) — acceptable for Phase 1, revisit.
+- TOTP secrets are generated server-side and shown once at seed; a secret-provisioning UI for
+  Office 4 is future work.
+- Dependency audit: `npm install` reported 0 vulnerabilities at install time; re-run periodically.
