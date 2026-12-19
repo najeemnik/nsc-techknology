@@ -39,6 +39,9 @@ function publicUser(u: { id: number; tenantId: number | null; email: string; rol
   return { id: u.id, tenantId: u.tenantId, email: u.email, role: u.role, mfaEnabled: u.mfaEnabled };
 }
 
+/** Burned once at module load so unknown-user logins cost the same scrypt work. */
+const DUMMY_PASSWORD_HASH = hashPassword('dummy-timing-equalizer-1');
+
 function attemptLogin(
   res: import('express').Response,
   email: string,
@@ -53,14 +56,17 @@ function attemptLogin(
     return;
   }
   const user = findUserByEmail(email);
-  const expectedRole: Role = portal === 'office4' ? 'platform_admin' : 'owner';
   // Business portal accepts owner/manager/staff; Office 4 accepts platform_admin only.
   const roleOk =
     portal === 'office4'
       ? user?.role === 'platform_admin'
       : user !== undefined && user.role !== 'platform_admin';
-  void expectedRole;
-  if (!user || !roleOk || user.status !== 'active' || !verifyPassword(password, user.password_hash)) {
+  // Always run a scrypt verification (dummy hash for unknown users) so response
+  // timing does not reveal whether an account exists.
+  const passwordOk = user
+    ? verifyPassword(password, user.password_hash)
+    : (verifyPassword(password, DUMMY_PASSWORD_HASH), false);
+  if (!user || !roleOk || user.status !== 'active' || !passwordOk) {
     withTransaction((c) => {
       recordLoginAttempt(c, email, ip, false);
       audit(c, {
@@ -84,7 +90,22 @@ function attemptLogin(
       return;
     }
   }
-  const needsMfa = user.role === 'platform_admin' && user.mfa_enabled === 1;
+  // Administrative MFA is mandatory: platform admins must have TOTP enrolled,
+  // and no Office 4 session can be created without the MFA challenge.
+  const needsMfa = user.role === 'platform_admin';
+  if (needsMfa && !user.mfa_secret) {
+    withTransaction((c) =>
+      audit(c, {
+        tenantId: null,
+        userId: user.id,
+        action: 'auth.login_mfa_missing',
+        ip,
+        details: { email },
+      }),
+    );
+    res.status(403).json({ error: 'mfa_not_enrolled' });
+    return;
+  }
   const token = withTransaction((c) => {
     recordLoginAttempt(c, email, ip, true);
     audit(c, {
@@ -131,15 +152,23 @@ authRouter.post('/office4/mfa', (req, res) => {
     res.status(401).json({ error: 'unauthenticated' });
     return;
   }
+  const db = getDb();
+  // Same lockout as password login: 6-digit codes must not be guessable online.
+  if (isLoginLocked(db, session.email)) {
+    res.status(429).json({ error: 'too_many_attempts' });
+    return;
+  }
   const user = findUserByEmail(session.email);
   if (!user?.mfa_secret || typeof code !== 'string' || !verifyTotp(user.mfa_secret, code)) {
-    withTransaction((c) =>
-      audit(c, { userId: session.id, action: 'auth.mfa_failed', ip: clientIp(req) }),
-    );
+    withTransaction((c) => {
+      recordLoginAttempt(c, session.email, clientIp(req), false);
+      audit(c, { userId: session.id, action: 'auth.mfa_failed', ip: clientIp(req) });
+    });
     res.status(401).json({ error: 'invalid_mfa_code' });
     return;
   }
   withTransaction((c) => {
+    recordLoginAttempt(c, session.email, clientIp(req), true);
     markMfaVerified(c, session.sessionId);
     audit(c, { userId: session.id, action: 'auth.mfa_success', ip: clientIp(req) });
   });
@@ -174,6 +203,10 @@ authRouter.post('/forgot-password', (req, res) => {
     if (user && user.status === 'active') {
       const token = generateToken();
       withTransaction((c) => {
+        // Only the newest reset token stays valid: invalidate previous unused ones.
+        c.prepare(
+          `UPDATE password_resets SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL`,
+        ).run(user.id);
         c.prepare(
           `INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, datetime('now', '+1 hour'))`,
         ).run(user.id, hashToken(token));

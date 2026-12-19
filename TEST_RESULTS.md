@@ -1,6 +1,15 @@
 # TEST_RESULTS — NiK Smart Count
 
-**Phase 1 run:** 2026-12-19 · `npm test` (Vitest, in-memory SQLite)
+**Latest run (post-audit):** 2026-12-19 · `npm test` — **38/38 PASSED**
+(26 server API tests + 12 client i18n/RTL tests via jsdom). Typecheck (server+client) PASSED,
+`vite build` PASSED, `npm audit --omit=dev` → 0 vulnerabilities.
+
+**Audit additions:** mandatory-admin-MFA rejection (`mfa_not_enrolled`), MFA lockout after
+5 wrong codes (correct code rejected with 429 while locked), reset-request invalidates prior
+token, `tenant.created_at` present in owner overview, client i18n key-parity (en/fa/ps),
+LTR/RTL `dir` switching, language persistence, localized number/date formatting.
+
+**Phase 1 original run:** 2026-12-19 · `npm test` (Vitest, in-memory SQLite)
 
 ## Automated — PASSED (23/23)
 
@@ -28,15 +37,18 @@ rate-limit lockout, SPA fallback routes, security headers.
 
 ## NOT TESTED
 
-- Visual/responsive layouts (desktop/tablet/mobile) and LTR/RTL rendering — no browser
-  automation available in this environment (Playwright browsers cannot be downloaded);
-  RTL implemented via `dir` + logical CSS properties and code-reviewed only.
+- Visual rendering of responsive layouts (desktop/tablet/mobile) and visual LTR/RTL layout —
+  no browser automation available in this environment (Playwright browsers cannot be
+  downloaded). Direction switching, translation completeness, and formatting ARE executed by
+  jsdom tests; actual pixel layout remains code-reviewed only.
 - Real email delivery for password reset (feature intentionally not built in Phase 1).
-- PostgreSQL port (environment has no PostgreSQL server).
+- PostgreSQL port (environment has no PostgreSQL server; no package sources reachable).
 
-**Defects fixed during Phase 1:** base32 unsupported by Node Buffer (custom RFC 4648 codec +
-`currentTotp` helper); TOTP test no longer duplicates crypto logic; session expiry in panels now
-redirects to login; `require()` removed from ESM test.
+**Defects fixed during Phase 1 + audit:** base32 unsupported by Node Buffer (custom RFC 4648
+codec + `currentTotp` helper); TOTP test no longer duplicates crypto logic; session expiry in
+panels now redirects to login; `require()` removed from ESM test; plus the audit list in
+DEVELOPMENT_PROGRESS.md (MFA bypass, MFA lockout, env/SESSION_SECRET, scrim, panel rows,
+reset-token hygiene, timing equalization, asset 404, toggle label).
 
 **Design refinement run (logos + reference mockup):** typecheck + `vite build` + 23/23 tests PASSED;
 live-server checks PASSED (favicon, `logo-app.png`, `logo-creator.png` served 200; bundle references

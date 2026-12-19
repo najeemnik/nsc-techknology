@@ -94,7 +94,7 @@ export function ForgotPasswordPage({
           </button>
           <div className="auth-footer">
             <button type="button" className="link-btn" onClick={() => setMode(mode === 'request' ? 'reset' : 'request')}>
-              {mode === 'request' ? t('resetToken') : t('backToLogin')}
+              {mode === 'request' ? t('resetToken') : t('sendReset')}
             </button>
           </div>
         </form>

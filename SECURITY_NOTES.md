@@ -4,13 +4,20 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
 
 ## Implemented controls
 
+- **Secrets:** `.env` is loaded at startup (`server/src/env.ts`, no dependency); secrets come
+  from environment variables only (`.env.example`). `SESSION_SECRET` keys all session/reset
+  token hashes (HMAC-SHA256) and is mandatory in production (≥16 chars).
 - **Password storage:** scrypt (N=16384, r=8, p=1), 16-byte random salt per hash, constant-time
-  compare. Strength policy: ≥8 chars, letter + digit.
-- **Sessions:** opaque 256-bit random token; only SHA-256 hash stored; HttpOnly + SameSite=Lax
+  compare; unknown-user logins run against a dummy hash to equalize timing (no account
+  enumeration via response time). Strength policy: ≥8 chars, letter + digit.
+- **Sessions:** opaque 256-bit random token; only keyed HMAC hash stored; HttpOnly + SameSite=Lax
   cookie (Secure via `COOKIE_SECURE=true`); server-side expiry (`SESSION_TTL_HOURS`) and revocation
   (logout, password reset revokes all user sessions).
 - **Login hardening:** 5 failed attempts / 15 min per email → lockout (429) even for correct
-  password; every attempt recorded (`login_attempts`); failures audited.
+  password; every attempt recorded (`login_attempts`, millisecond timestamps); failures audited.
+- **MFA hardening:** MFA is mandatory for every platform_admin login — an admin without an
+  enrolled TOTP secret gets 403 `mfa_not_enrolled` and no session is created; MFA verification
+  shares the same 5-failure lockout (429), so 6-digit codes cannot be guessed online.
 - **Account enumeration:** password-reset endpoint always returns the same generic response.
 - **Reset tokens:** 32-byte random, SHA-256 stored, 1-hour expiry, single-use, session revoking.
   Phase 1 logs the token server-side only (no email provider yet).

@@ -28,7 +28,8 @@ export function createApp(): express.Express {
   const clientDist = join(process.cwd(), 'dist-client');
   if (existsSync(clientDist)) {
     app.use(express.static(clientDist));
-    app.get(/^(?!\/api\/).*/, (_req, res) => {
+    // SPA fallback for app routes only — missing assets must return 404, not HTML.
+    app.get(/^(?!\/api\/|\/assets\/).*/, (_req, res) => {
       res.sendFile(join(clientDist, 'index.html'));
     });
   }

@@ -21,9 +21,10 @@ export function isLoginLocked(db: Db, email: string): boolean {
 }
 
 export function recordLoginAttempt(db: Db, email: string, ip: string | null, success: boolean): void {
-  db.prepare('INSERT INTO login_attempts (email, ip, success) VALUES (?, ?, ?)').run(
-    email,
-    ip,
-    success ? 1 : 0,
-  );
+  // Millisecond precision so a success in the same second as a failure does not
+  // mask it in the lockout query (string-timestamp ordering stays correct).
+  db.prepare(
+    `INSERT INTO login_attempts (email, ip, success, created_at)
+     VALUES (?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+  ).run(email, ip, success ? 1 : 0);
 }

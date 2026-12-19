@@ -171,14 +171,70 @@ describe('Office 4 access control', () => {
   });
 });
 
+describe('administrative MFA hardening', () => {
+  it('refuses Office 4 login when the admin has no enrolled TOTP secret', async () => {
+    getDb().prepare(`UPDATE users SET mfa_secret = NULL, mfa_enabled = 0 WHERE email='admin@office4.local'`).run();
+    const res = await request(app)
+      .post('/api/auth/office4/login')
+      .send({ email: 'admin@office4.local', password: 'AdminPass1' });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('mfa_not_enrolled');
+    // No session was created: Office 4 stays closed.
+    const overview = await request(app).get('/api/office4/overview');
+    expect(overview.status).toBe(401);
+  });
+
+  it('locks MFA verification after 5 wrong codes (brute-force protection)', async () => {
+    const login = await request(app)
+      .post('/api/auth/office4/login')
+      .send({ email: 'admin@office4.local', password: 'AdminPass1' });
+    const cookie = getCookie(login);
+    const secret = (
+      getDb().prepare(`SELECT mfa_secret FROM users WHERE email='admin@office4.local'`).get() as {
+        mfa_secret: string;
+      }
+    ).mfa_secret;
+    const correct = currentTotp(secret);
+    const wrong = String((Number(correct) + 1) % 1_000_000).padStart(6, '0');
+    for (let i = 0; i < 5; i++) {
+      const r = await request(app).post('/api/auth/office4/mfa').set('Cookie', cookie).send({ code: wrong });
+      expect(r.status).toBe(401);
+    }
+    // Even the correct code is rejected while locked.
+    const locked = await request(app).post('/api/auth/office4/mfa').set('Cookie', cookie).send({ code: correct });
+    expect(locked.status).toBe(429);
+    expect(locked.body.error).toBe('too_many_attempts');
+  });
+});
+
+describe('password reset token hygiene', () => {
+  it('a new reset request invalidates the previous unused token', async () => {
+    const { hashToken, generateToken } = await import('../src/auth.js');
+    const oldToken = generateToken();
+    getDb()
+      .prepare(
+        `INSERT INTO password_resets (user_id, token_hash, expires_at)
+         SELECT id, ?, datetime('now', '+1 hour') FROM users WHERE email='owner1@t1.local'`,
+      )
+      .run(hashToken(oldToken));
+    const forgot = await request(app).post('/api/auth/forgot-password').send({ email: 'owner1@t1.local' });
+    expect(forgot.status).toBe(200);
+    const res = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: oldToken, password: 'Whatever123' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('invalid_or_expired_token');
+  });
+});
+
 describe('cross-tenant isolation', () => {
   it('owner of tenant 1 sees only tenant 1 data', async () => {
     const login = await request(app).post('/api/auth/owner/login').send({ email: 'owner1@t1.local', password: 'Passw0rd1' });
     const res = await request(app).get('/api/owner/overview').set('Cookie', getCookie(login));
     expect(res.status).toBe(200);
     expect(res.body.tenant.slug).toBe('t1');
-    const email = res.body.tenant.name;
-    expect(email).toBe('T1');
+    expect(res.body.tenant.name).toBe('T1');
+    expect(res.body.tenant.created_at).toBeTruthy();
   });
 
   it('staff and owner of tenant 2 cannot see tenant 1', async () => {

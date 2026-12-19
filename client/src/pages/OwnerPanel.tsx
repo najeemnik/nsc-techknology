@@ -4,7 +4,7 @@ import { ErrorState, Shell, Spinner } from '../components/ui';
 import { formatDate, formatNumber, type Lang } from '../i18n';
 
 interface OwnerOverview {
-  tenant: { id: number; name: string; slug: string; status: string } | null;
+  tenant: { id: number; name: string; slug: string; status: string; created_at: string } | null;
   stats: { users: number; activeSessions: number };
 }
 
@@ -86,11 +86,7 @@ export function OwnerPanel({
                   </tr>
                   <tr>
                     <th>{t('createdAt')}</th>
-                    <td>—</td>
-                  </tr>
-                  <tr>
-                    <th>{t('language')}</th>
-                    <td>{formatDate(lang, new Date().toISOString())}</td>
+                    <td>{data.tenant?.created_at ? formatDate(lang, data.tenant.created_at) : '—'}</td>
                   </tr>
                 </tbody>
               </table>

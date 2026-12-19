@@ -277,6 +277,38 @@ tbody tr:hover { background: var(--surface-2); }
 }
 .badge-ok { background: var(--success-soft); color: var(--success); }
 
+/* ---------- Modal ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 21, 18, 0.5);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 50;
+  animation: rise var(--motion);
+}
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  width: 100%;
+  max-width: 520px;
+  max-height: 85vh;
+  overflow: auto;
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.modal-head h2 { margin: 0; font-size: 1.1rem; letter-spacing: -0.01em; }
+.modal-body { padding: 1.25rem; }
+
 /* ---------- States ---------- */
 .spinner {
   width: 24px; height: 24px; border-radius: 50%;

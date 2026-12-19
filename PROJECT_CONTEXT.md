@@ -15,8 +15,10 @@
 - **Multi-tenancy:** `tenants` table; every business user row carries `tenant_id`; platform
   (Office 4) users have `tenant_id IS NULL` enforced by CHECK. All business queries are
   tenant-scoped server-side; the API never accepts a tenant id from the client.
-- **Auth:** scrypt password hashing, server-side sessions (HttpOnly cookie, SHA-256 token stored),
-  TOTP MFA (RFC 6238, dependency-free) mandatory for Office 4 admins before any protected route.
+- **Auth:** scrypt password hashing, server-side sessions (HttpOnly cookie, HMAC-SHA256 token
+  hashes keyed by `SESSION_SECRET` from `.env` via `server/src/env.ts`), TOTP MFA (RFC 6238,
+  dependency-free) mandatory for Office 4 admins before any protected route — admins without an
+  enrolled secret cannot log in, and MFA codes share the login lockout.
 - **Two portals:** Business Owner login at `/` (no link to Office 4 anywhere in its UI);
   Office 4 login at `/office4/login`. Enforcement is server-side: role checks return 401/403,
   hiding the URL is explicitly not the control.

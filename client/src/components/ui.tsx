@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { LANGS, type Lang } from '../i18n';
 
 export function Spinner({ label }: { label: string }) {
@@ -55,6 +55,40 @@ const IconSignOut = () => (
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
   </svg>
 );
+
+/** Design-system modal: overlay closes on backdrop click, content does not bubble. */
+export function Modal({
+  title,
+  open,
+  onClose,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (!open) return null;
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 const IconMenu = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -126,11 +160,20 @@ export function Shell({
   onSignOut: () => void;
   children: ReactNode;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => setMenuOpen(false);
   return (
     <div className="shell">
-      <aside className="sidebar" id="sidebar" aria-label={title}>
+      {menuOpen && <div className="scrim" onClick={closeMenu} />}
+      <aside className={`sidebar${menuOpen ? ' open' : ''}`} id="sidebar" aria-label={title}>
         <img className="rail-logo" src="/logo-app.png" alt="NiK Smart Count" width={52} height={52} />
-        <button className="nav-item active" title={t('overview')} aria-label={t('overview')} aria-current="page">
+        <button
+          className="nav-item active"
+          title={t('overview')}
+          aria-label={t('overview')}
+          aria-current="page"
+          onClick={closeMenu}
+        >
           <IconOverview />
         </button>
         <div className="sidebar-footer">
@@ -144,7 +187,8 @@ export function Shell({
           <button
             className="icon-btn menu-btn"
             aria-label={title}
-            onClick={() => document.getElementById('sidebar')?.classList.toggle('open')}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
           >
             <IconMenu />
           </button>

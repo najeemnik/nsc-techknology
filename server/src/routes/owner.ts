@@ -10,9 +10,9 @@ ownerRouter.use(requireAuth, requireRole('owner', 'manager', 'staff'));
 ownerRouter.get('/overview', (req: AuthedRequest, res) => {
   const db = getDb();
   const tenantId = req.auth!.tenantId;
-  const tenant = db.prepare('SELECT id, name, slug, status FROM tenants WHERE id = ?').get(tenantId) as
-    | Record<string, unknown>
-    | undefined;
+  const tenant = db
+    .prepare('SELECT id, name, slug, status, created_at FROM tenants WHERE id = ?')
+    .get(tenantId) as Record<string, unknown> | undefined;
   const userCount = db.prepare('SELECT COUNT(*) AS n FROM users WHERE tenant_id = ?').get(tenantId) as {
     n: number;
   };

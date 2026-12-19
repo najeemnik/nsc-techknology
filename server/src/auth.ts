@@ -1,4 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import './env.js';
+import { sessionSecret } from './env.js';
 import type { Db } from './db.js';
 
 export type Role = 'platform_admin' | 'owner' | 'manager' | 'staff';
@@ -14,8 +16,10 @@ export interface SessionUser {
 
 export const SESSION_COOKIE = 'nsc_session';
 
+/** Keyed hash (HMAC-SHA256 with SESSION_SECRET) so stored token hashes cannot be
+ *  verified/compromised independently of the environment secret. */
 export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+  return createHmac('sha256', sessionSecret()).update(token).digest('hex');
 }
 
 export function generateToken(): string {
