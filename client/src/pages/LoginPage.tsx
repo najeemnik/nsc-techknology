@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError, type ApiUser } from '../api';
-import { Brand, LangSelect, ThemeToggle } from '../components/ui';
+import { Brand, CreatorCredit, LangSelect, ThemeToggle } from '../components/ui';
 import type { Lang } from '../i18n';
 
 type Step = 'credentials' | 'mfa';
@@ -156,6 +156,8 @@ export function LoginPage({
             </button>
           </form>
         )}
+
+        <CreatorCredit text="Ahmad Najeem Nik" />
       </div>
     </div>
   );

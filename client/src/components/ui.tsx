@@ -26,9 +26,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 export function Brand({ faName }: { faName: string }) {
   return (
     <div className="brand">
-      <div className="brand-mark" aria-hidden="true">
-        N
-      </div>
+      <img className="brand-logo" src="/logo-app.png" alt="NiK Smart Count" width={56} height={56} />
       <div>
         <div className="brand-name">NiK Smart Count</div>
         <div className="brand-sub">{faName}</div>
@@ -36,6 +34,33 @@ export function Brand({ faName }: { faName: string }) {
     </div>
   );
 }
+
+export function CreatorCredit({ text }: { text: string }) {
+  return (
+    <div className="creator-credit">
+      <img src="/logo-creator.png" alt="Ahmad Najeem Nik" />
+      <span>{text}</span>
+    </div>
+  );
+}
+
+const IconOverview = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z" />
+  </svg>
+);
+
+const IconSignOut = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+  </svg>
+);
+
+const IconMenu = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+);
 
 export function LangSelect({
   lang,
@@ -103,17 +128,26 @@ export function Shell({
 }) {
   return (
     <div className="shell">
-      <aside className="sidebar" id="sidebar">
-        <Brand faName={faName} />
-        <span className="nav-item active">{t('overview')}</span>
+      <aside className="sidebar" id="sidebar" aria-label={title}>
+        <img className="rail-logo" src="/logo-app.png" alt="NiK Smart Count" width={52} height={52} />
+        <button className="nav-item active" title={t('overview')} aria-label={t('overview')} aria-current="page">
+          <IconOverview />
+        </button>
         <div className="sidebar-footer">
-          <button className="btn btn-ghost btn-block" onClick={onSignOut}>
-            {t('signOut')}
+          <button className="icon-btn" onClick={onSignOut} title={t('signOut')} aria-label={t('signOut')}>
+            <IconSignOut />
           </button>
         </div>
       </aside>
       <main className="main">
         <div className="topbar">
+          <button
+            className="icon-btn menu-btn"
+            aria-label={title}
+            onClick={() => document.getElementById('sidebar')?.classList.toggle('open')}
+          >
+            <IconMenu />
+          </button>
           <h1>{title}</h1>
           <div className="topbar-actions">
             <LangSelect lang={lang} onChange={onLang} label={t('language')} />

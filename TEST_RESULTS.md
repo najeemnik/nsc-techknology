@@ -37,3 +37,8 @@ rate-limit lockout, SPA fallback routes, security headers.
 **Defects fixed during Phase 1:** base32 unsupported by Node Buffer (custom RFC 4648 codec +
 `currentTotp` helper); TOTP test no longer duplicates crypto logic; session expiry in panels now
 redirects to login; `require()` removed from ESM test.
+
+**Design refinement run (logos + reference mockup):** typecheck + `vite build` + 23/23 tests PASSED;
+live-server checks PASSED (favicon, `logo-app.png`, `logo-creator.png` served 200; bundle references
+both logos; new palette present in built CSS). Visual appearance in a browser — NOT TESTED
+(no browser automation available); code-reviewed against `docs/design-reference.jpg`.

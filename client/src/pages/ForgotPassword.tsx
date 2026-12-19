@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api';
-import { Brand, LangSelect, ThemeToggle } from '../components/ui';
+import { Brand, CreatorCredit, LangSelect, ThemeToggle } from '../components/ui';
 import type { Lang } from '../i18n';
 
 export function ForgotPasswordPage({
@@ -103,6 +103,7 @@ export function ForgotPasswordPage({
             {t('backToLogin')}
           </button>
         </div>
+        <CreatorCredit text="Ahmad Najeem Nik" />
       </div>
     </div>
   );

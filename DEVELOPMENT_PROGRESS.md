@@ -22,6 +22,9 @@
 - [x] Security headers: CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, no X-Powered-By.
 - [x] Tests: `server/tests/foundation.test.ts` — 23 tests (see TEST_RESULTS.md).
 - [x] Docs: PROJECT_CONTEXT.md, DEVELOPMENT_PROGRESS.md, TEST_RESULTS.md, SECURITY_NOTES.md.
+- [x] Design refinement (post-upload): restyled to reference mockup (mint bg, white rounded shell,
+      dark-teal icon rail, teal/yellow palette, pill controls); app logo wired into rail + login
+      + favicon; creator logo credited on login screens; assets optimized (logo 207 KB, favicon 12 KB).
 
 ## Not Implemented (deliberately — future phases)
 
