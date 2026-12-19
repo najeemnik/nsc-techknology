@@ -4,6 +4,7 @@ import { Brand, CreatorCredit, LangSelect, ThemeToggle } from '../components/ui'
 import type { Lang } from '../i18n';
 
 export function ForgotPasswordPage({
+  logoSrc,
   t,
   lang,
   onLang,
@@ -11,6 +12,7 @@ export function ForgotPasswordPage({
   onTheme,
   onNavigate,
 }: {
+  logoSrc?: string;
   t: (k: string) => string;
   lang: Lang;
   onLang: (l: Lang) => void;
@@ -63,7 +65,7 @@ export function ForgotPasswordPage({
           <LangSelect lang={lang} onChange={onLang} label={t('language')} />
           <ThemeToggle theme={theme} onChange={onTheme} lightLabel={t('light')} darkLabel={t('dark')} />
         </div>
-        <Brand faName={t('appNameFa')} />
+        <Brand faName={t('appNameFa')} src={logoSrc} />
         <h1>{t('resetPassword')}</h1>
         <p className="subtitle">{mode === 'request' ? t('forgotPassword') : t('newPassword')}</p>
 

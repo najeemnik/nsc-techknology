@@ -35,6 +35,28 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
 - **Secrets:** environment variables (`.env.example` provided); seed credentials must be changed
   after first use.
 
+## Phase 2 additions
+
+- **Module enforcement:** business feature access is decided server-side by
+  `requireModule()` (effective state from registry + tenant/role/user grants, most specific
+  scope wins): unavailable → 503, disabled/expired → 403, read-only surfaced via header.
+  Usage limits enforced by `consumeModuleUsage()` counters (monthly, per tenant).
+  Disabling a module gates access only — historical records are never deleted.
+- **Provisioned passwords:** Office 4-generated passwords are returned exactly once
+  (creation/reset) and never persisted or echoed elsewhere; DB stores only scrypt hashes;
+  API list/detail responses never include `password_hash`. Existing sessions are revoked on
+  every admin reset.
+- **Account expiration:** `users.expires_at` enforced at login and at every session
+  validation; expired/disabled accounts lose sessions immediately.
+- **Business suspension:** suspending a tenant revokes all its sessions and blocks login.
+- **Admin password self-change:** requires current password; all *other* sessions revoked.
+- **Settings validation:** design/general settings validated server-side (hex colors,
+  whitelisted fonts, enum values, ranges, timezone via Intl, JSON structure); logo uploads
+  restricted to png/jpeg/webp data-URLs with a size cap plus a 64 KB body limit;
+  `GET /api/settings/public` returns design only — no general/security settings, no secrets.
+- **Module dependency validation:** enabling a module requires its dependencies enabled for
+  that tenant (409 with the missing list), preventing invalid configurations.
+
 ## Known gaps / follow-ups
 
 - No email/SMS delivery for reset or notifications (Phase-appropriate; wire a provider later).

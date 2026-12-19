@@ -3,6 +3,11 @@ import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { authRouter } from './routes/auth.js';
 import { office4Router } from './routes/office4.js';
+import { office4DashboardRouter } from './routes/office4-dashboard.js';
+import { office4BusinessesRouter } from './routes/office4-businesses.js';
+import { office4ModulesRouter } from './routes/office4-modules.js';
+import { office4SettingsRouter } from './routes/office4-settings.js';
+import { settingsPublicRouter } from './routes/settings-public.js';
 import { ownerRouter } from './routes/owner.js';
 import { securityHeaders } from './middleware.js';
 
@@ -17,7 +22,12 @@ export function createApp(): express.Express {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/settings', settingsPublicRouter);
   app.use('/api/office4', office4Router);
+  app.use('/api/office4', office4DashboardRouter);
+  app.use('/api/office4', office4BusinessesRouter);
+  app.use('/api/office4', office4ModulesRouter);
+  app.use('/api/office4', office4SettingsRouter);
   app.use('/api/owner', ownerRouter);
 
   app.use('/api', (_req, res) => {

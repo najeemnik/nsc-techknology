@@ -36,6 +36,24 @@
   `favicon.png`), `client/public/logo-creator.png` (creator credit on login screens).
   Originals uploaded by the user; resized/optimized copies are what ship.
 
+## Phase 2 Decisions
+
+- **Module registry:** `modules` (18 planned business modules, all `unavailable` until
+  built — never fake functionality) + `module_grants` (scope `tenant|role|user`, flags
+  enabled/locked/hidden/readonly, JSON restrictions, `usage_limit`, `expires_at`).
+  Effective = most specific scope wins wholesale; `requireModule()` middleware +
+  `consumeModuleUsage()` are the backend enforcement points for Phase 3+ routers.
+  Dependency graph validated on enable (409 `missing_dependencies`).
+- **Settings:** `settings` table (scope `global|tenant`, JSON value). Keys: `design`,
+  `general`. Global design applies to login + all panels; tenant scope stores
+  `businessLogo` only. Client applies design via CSS variables (`client/src/design.ts`),
+  honoring user-saved theme/language choices over configured defaults.
+- **Password provisioning:** admin-created/reset passwords are server-generated, returned
+  once (`oneTimePassword`), never stored or re-displayed; revoke-sessions on reset.
+- **Accounts:** `tenants.user_limit` (enforced on user creation), `tenants.branch_limit`
+  (stored; enforced when branches arrive), `users.expires_at` (enforced at login + session).
+- **Announcements:** records + Office 4 CRUD now; delivery/notification pipeline is Phase 8.
+
 ## Environment Notes
 
 - No PostgreSQL, no outbound package hosts other than npm registry; no browser automation

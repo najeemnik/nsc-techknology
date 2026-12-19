@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, type ApiUser } from './api';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, type ApiUser, type DesignConfig } from './api';
 import { applyLang, getInitialLang, makeT, type Lang } from './i18n';
+import { applyDesignCss, resolveLogo } from './design';
 import { LoginPage } from './pages/LoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPassword';
 import { OwnerPanel } from './pages/OwnerPanel';
-import { Office4Panel } from './pages/Office4Panel';
+import { Office4Dashboard } from './pages/Office4Panel';
+import { Office4Businesses } from './pages/Office4Businesses';
+import { Office4Users } from './pages/Office4Users';
+import { Office4Modules } from './pages/Office4Modules';
+import { Office4Design } from './pages/Office4Design';
+import { Office4General } from './pages/Office4General';
 import { Spinner } from './components/ui';
 
 type Theme = 'light' | 'dark';
@@ -35,8 +41,12 @@ export default function App() {
   const [theme, setThemeState] = useState<Theme>(getInitialTheme);
   const [user, setUser] = useState<ApiUser | null>(null);
   const [booted, setBooted] = useState(false);
+  const [publicDesign, setPublicDesign] = useState<DesignConfig | null>(null);
+  const [ownerDesign, setOwnerDesign] = useState<DesignConfig | null>(null);
 
-  const t = makeT(lang);
+  const t = useMemo(() => makeT(lang), [lang]);
+  const design = ownerDesign ?? publicDesign;
+  const logoSrc = resolveLogo(design);
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
@@ -49,17 +59,39 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    applyLang(lang);
     document.documentElement.dataset.theme = theme;
-  }, [lang, theme]);
+  }, [theme]);
 
-  // Session bootstrap: restore a valid server-side session on load.
+  // Apply design tokens whenever the effective design changes (colors, radius, font,
+  // sidebar, motion, login background) and sync saved preference states.
   useEffect(() => {
-    api
-      .me()
-      .then((res) => setUser(res.mfaVerified ? res.user : null))
-      .catch(() => setUser(null))
+    if (!design) return;
+    applyDesignCss(design);
+    setThemeState(getInitialTheme());
+    setLangState(getInitialLang());
+  }, [design]);
+
+  // Boot: restore session + fetch public (login page) design.
+  useEffect(() => {
+    Promise.all([
+      api.me().catch(() => null),
+      api.publicSettings().catch(() => null),
+    ])
+      .then(([me, ps]) => {
+        const u = me && me.mfaVerified ? me.user : null;
+        setUser(u);
+        if (ps) setPublicDesign(ps.design);
+        // Restored business session: apply tenant design (business logo) immediately.
+        if (u && u.role !== 'platform_admin') loadOwnerDesign();
+      })
       .finally(() => setBooted(true));
+  }, []);
+
+  const loadOwnerDesign = useCallback(() => {
+    api
+      .ownerDesign()
+      .then((d) => setOwnerDesign(d.design))
+      .catch(() => setOwnerDesign(null));
   }, []);
 
   const signOut = useCallback(() => {
@@ -68,13 +100,14 @@ export default function App() {
       .catch(() => undefined)
       .finally(() => {
         setUser(null);
+        setOwnerDesign(null);
         navigate('/');
       });
   }, [navigate]);
 
-  // 401 anywhere in a panel means the session expired or was revoked server-side.
   const onSessionExpired = useCallback(() => {
     setUser(null);
+    setOwnerDesign(null);
     navigate('/');
   }, [navigate]);
 
@@ -85,9 +118,11 @@ export default function App() {
   useEffect(() => {
     if (!booted) return;
     if (path === '/owner' && !authed) navigate('/');
-    if (path === '/office4' && !authed) navigate('/office4/login');
-    if (path === '/office4/login' && authed) navigate(user!.role === 'platform_admin' ? '/office4' : '/owner');
-    if (path === '/' && authed) navigate(isOwnerRole ? '/owner' : '/office4');
+    if (path.startsWith('/office4') && path !== '/office4/login' && !authed) navigate('/office4/login');
+    if (path === '/office4/login' && authed)
+      navigate(user!.role === 'platform_admin' ? '/office4/dashboard' : '/owner');
+    if (path === '/office4' && authed) navigate('/office4/dashboard');
+    if (path === '/' && authed) navigate(isOwnerRole ? '/owner' : '/office4/dashboard');
   }, [booted, path, authed, isOwnerRole, navigate, user]);
 
   if (!booted) {
@@ -98,7 +133,7 @@ export default function App() {
     );
   }
 
-  const shared = { t, lang, onLang: setLang, theme, onTheme: setTheme };
+  const shared = { t, lang, onLang: setLang, theme, onTheme: setTheme, logoSrc };
 
   if (path === '/forgot-password') {
     return <ForgotPasswordPage {...shared} onNavigate={navigate} />;
@@ -112,13 +147,14 @@ export default function App() {
         onNavigate={navigate}
         onAuthenticated={(u) => {
           setUser(u);
-          navigate('/office4');
+          setOwnerDesign(null);
+          navigate('/office4/dashboard');
         }}
       />
     );
   }
 
-  if (path === '/office4') {
+  if (path.startsWith('/office4')) {
     if (!authed) return null;
     if (user!.role !== 'platform_admin') {
       return (
@@ -132,14 +168,34 @@ export default function App() {
         </div>
       );
     }
-    return (
-      <Office4Panel
-        user={user!}
-        {...shared}
-        onSignOut={signOut}
-        onSessionExpired={onSessionExpired}
-      />
-    );
+    const pageProps = {
+      t,
+      lang,
+      onLang: setLang,
+      theme,
+      onTheme: setTheme,
+      onSignOut: signOut,
+      onNavigate: navigate,
+      path,
+      logoSrc,
+    };
+    const page = path.split('/')[2] ?? 'dashboard';
+    switch (page) {
+      case 'businesses':
+        return <Office4Businesses {...pageProps} />;
+      case 'users':
+        return <Office4Users {...pageProps} />;
+      case 'modules':
+        return <Office4Modules {...pageProps} />;
+      case 'design':
+        return <Office4Design {...pageProps} />;
+      case 'general':
+        return <Office4General {...pageProps} />;
+      case 'dashboard':
+        return <Office4Dashboard {...pageProps} />;
+      default:
+        return <Office4Dashboard {...pageProps} />;
+    }
   }
 
   if (path === '/owner') {
@@ -149,14 +205,21 @@ export default function App() {
         <div className="auth-wrap">
           <div className="card auth-card">
             <h1>{t('forbidden')}</h1>
-            <button className="btn btn-block" onClick={() => navigate('/office4')}>
+            <button className="btn btn-block" onClick={() => navigate('/office4/dashboard')}>
               {t('office4Panel')}
             </button>
           </div>
         </div>
       );
     }
-    return <OwnerPanel user={user!} {...shared} onSignOut={signOut} onSessionExpired={onSessionExpired} />;
+    return (
+      <OwnerPanel
+        user={user!}
+        {...shared}
+        onSignOut={signOut}
+        onSessionExpired={onSessionExpired}
+      />
+    );
   }
 
   // Default public route: Business Owner Login. Deliberately contains no Office 4 link.
@@ -168,6 +231,7 @@ export default function App() {
       onAuthenticated={(u) => {
         setUser(u);
         navigate('/owner');
+        loadOwnerDesign();
       }}
     />
   );

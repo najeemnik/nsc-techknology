@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db.js';
+import { getDesign, getGeneral } from '../settings.js';
+import { effectiveModules } from '../modules.js';
 import { requireAuth, requireRole, type AuthedRequest } from '../middleware.js';
 
 export const ownerRouter = Router();
@@ -26,4 +28,20 @@ ownerRouter.get('/overview', (req: AuthedRequest, res) => {
     tenant,
     stats: { users: userCount.n, activeSessions: mySessions.n },
   });
+});
+
+/** Design (global + this tenant's business logo) and general settings for the panel. */
+ownerRouter.get('/design', (req: AuthedRequest, res) => {
+  const db = getDb();
+  res.json({
+    design: getDesign(db, req.auth!.tenantId),
+    general: getGeneral(db),
+  });
+});
+
+/** Effective module access for the current user — backend-enforced state. */
+ownerRouter.get('/modules', (req: AuthedRequest, res) => {
+  const db = getDb();
+  const auth = req.auth!;
+  res.json({ modules: effectiveModules(db, auth.tenantId!, auth.role, auth.id) });
 });

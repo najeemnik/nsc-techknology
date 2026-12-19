@@ -27,6 +27,19 @@ export function verifyPassword(password: string, stored: string): boolean {
   }
 }
 
+/** Strong one-time password for admin-provisioned accounts (never stored in plaintext). */
+export function generateTempPassword(length = 16): string {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const all = letters + digits;
+  const bytes = randomBytes(length);
+  let out = '';
+  for (let i = 0; i < length - 2; i++) out += all[bytes[i] % all.length];
+  out += digits[bytes[length - 2] % digits.length];
+  out += letters[bytes[length - 1] % letters.length];
+  return out;
+}
+
 export function validatePasswordStrength(password: string): string | null {
   if (password.length < 8) return 'Password must be at least 8 characters.';
   if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password))

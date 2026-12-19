@@ -8,6 +8,7 @@ import {
   hashToken,
   markMfaVerified,
   parseCookies,
+  parseDbDate,
   revokeAllUserSessions,
   revokeSession,
   sessionCookie,
@@ -29,6 +30,7 @@ interface UserRow {
   status: string;
   mfa_secret: string | null;
   mfa_enabled: number;
+  expires_at: string | null;
 }
 
 function findUserByEmail(email: string): UserRow | undefined {
@@ -89,6 +91,14 @@ function attemptLogin(
       res.status(403).json({ error: 'tenant_suspended' });
       return;
     }
+  }
+  // Account expiration dates are enforced at login.
+  if (user.expires_at && parseDbDate(user.expires_at) <= Date.now()) {
+    withTransaction((c) =>
+      audit(c, { tenantId: user.tenant_id, userId: user.id, action: `auth.login_expired.${portal}`, ip }),
+    );
+    res.status(403).json({ error: 'account_expired' });
+    return;
   }
   // Administrative MFA is mandatory: platform admins must have TOTP enrolled,
   // and no Office 4 session can be created without the MFA challenge.

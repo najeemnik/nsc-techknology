@@ -134,6 +134,7 @@ button, input, select { font-family: inherit; font-size: 1rem; }
   display: grid;
   place-items: center;
   padding: 1.25rem;
+  background: var(--login-bg, var(--bg));
 }
 .auth-card { width: 100%; max-width: 430px; border-radius: var(--radius-lg); padding: 1.75rem; animation: rise var(--motion); }
 .auth-card h1 { margin: 0 0 0.25rem; font-size: 1.55rem; letter-spacing: -0.02em; }
@@ -322,6 +323,26 @@ tbody tr:hover { background: var(--surface-2); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Design-setting: animation preference */
+body.motion-off *, body.motion-off *::before, body.motion-off *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Design-setting: sidebar appearance variants */
+body.sidebar-light .sidebar {
+  background: var(--surface);
+  border-inline-end: 1px solid var(--border);
+}
+body.sidebar-light .nav-item { color: var(--text); }
+body.sidebar-light .nav-item:hover { background: var(--surface-2); }
+body.sidebar-light .nav-item.active { background: var(--primary-soft); color: var(--primary); }
+body.sidebar-light .sidebar-footer .icon-btn { background: var(--surface-2); color: var(--text); }
+body.sidebar-light .rail-logo { background: var(--surface-2); }
+body.sidebar-dark .sidebar {
+  background: linear-gradient(180deg, #10231d, #17352c);
 }
 
 /* ---------- Responsive ---------- */

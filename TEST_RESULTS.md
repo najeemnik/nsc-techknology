@@ -1,8 +1,37 @@
 # TEST_RESULTS — NiK Smart Count
 
-**Latest run (post-audit):** 2026-12-19 · `npm test` — **38/38 PASSED**
-(26 server API tests + 12 client i18n/RTL tests via jsdom). Typecheck (server+client) PASSED,
-`vite build` PASSED, `npm audit --omit=dev` → 0 vulnerabilities.
+**Phase 2 run:** 2026-12-19 · `npm test` — **68/68 PASSED**
+(26 Phase-1 server tests + 30 Office 4 tests + 12 client i18n/RTL tests via jsdom).
+Typecheck (server+client) PASSED, `vite build` PASSED.
+
+**Phase 2 additions (`server/tests/office4.test.ts`):**
+- Admin permissions: 401 (no session) / 403 (business session) across all Office 4 routes;
+  401 `mfa_required` for unverified MFA sessions.
+- Account creation: business + owner with generated one-time password (owner can log in),
+  duplicate email/slug rejected, **user limit enforced**, suspension revokes sessions and
+  blocks re-login, account expiration blocks login, disabling a user revokes sessions.
+- Password management: admin reset → one-time password shown once, old password dead,
+  sessions revoked, **no plaintext/hash of the password in any response or DB column**;
+  admin self password change (wrong current → 401; old password dead; current session kept);
+  login history and revoke-sessions endpoints.
+- Module restrictions: 18-module registry all `unavailable` (no fake functionality),
+  dependency validation on enable (409 → re-enable → success), scope precedence
+  user > role > tenant, lock/hide/readonly/restrictions/usage-limit/expiry honored,
+  `consumeModuleUsage` limit (2 consumed, 3rd refused), `requireModule` middleware
+  (503 unavailable / 403 disabled / passes + readonly header / platform admin → 403),
+  grant removal reverts defaults, `GET /api/owner/modules` effective access.
+- Direct API access & tenant isolation: office4 routes blocked for business sessions;
+  per-tenant business logo isolated between tenants (own logo only, global colors shared).
+- Settings persistence: general round-trip across app re-instantiation; invalid values
+  rejected with field errors; public endpoint exposes design only.
+- Design changes: valid changes persist to public endpoint; invalid colors/fonts/wrong-type
+  logos rejected (400); oversized payloads rejected by body limit (413) with validator cap
+  (400) as defense in depth.
+- Dashboard: real metrics, `integrity: ok`, ≥2 migrations, 14-day chart series, failed-login
+  count, activities with actor, security alerts present.
+- Announcements: create/list/update/delete + invalid input rejected (400).
+
+**Phase 1 audit run:** 38/38 PASSED (26 server + 12 client) — see below.
 
 **Audit additions:** mandatory-admin-MFA rejection (`mfa_not_enrolled`), MFA lockout after
 5 wrong codes (correct code rejected with 429 while locked), reset-request invalidates prior

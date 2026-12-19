@@ -49,6 +49,47 @@ Verified defects → fixed:
 - SPA fallback served `index.html` for missing `/assets/*` (200 HTML) → now 404.
 - Forgot-password toggle button was mislabeled in reset mode.
 
+## Phase 2 — Office 4 Central Administration (COMPLETE)
+
+- [x] **Dashboard** (`GET /api/office4/dashboard`): real DB-backed businesses (total/active/
+      suspended), owners, active/disabled users, module registry + grant counts, recent
+      administrative activities (audit log), failed logins (24h + recent), derived security
+      alerts (lockouts, MFA/Office4 failures, suspended tenants, expired accounts), system
+      health (uptime/Node/env/memory), database health (PRAGMA integrity_check, journal mode,
+      size, migrations, tables), and charts from real aggregates (14-day registrations,
+      14-day login attempts, users by role) with hand-rolled lightweight chart components.
+- [x] **Business & user management**: create business + owner (one transaction, generated
+      one-time password shown once), update/suspend (suspension revokes tenant sessions and
+      blocks login), add users with **user-limit enforcement**, role/status/expiration editing
+      (disabled/expired → sessions revoked, login blocked), secure admin-initiated password
+      reset (generated password shown once, never stored/listed in plaintext), revoke
+      sessions, login history (attempts + sessions), Office 4 admin self password change
+      (current-password check, other sessions revoked). `tenants.user_limit`/`branch_limit`
+      and `users.expires_at` added (migration 002).
+- [x] **Module Control Center**: central registry of all 18 planned modules (registered
+      `unavailable`, no fake functionality), per-business/per-role/per-user grants with
+      enable, lock, hide, read-only, JSON feature restrictions, monthly usage limits, and
+      expiration. Effective access = most specific scope wins (user > role > tenant).
+      Backend enforcement: `requireModule()` middleware (503 unavailable / 403 disabled,
+      readonly header), `consumeModuleUsage()` counter, dependency validation on enable
+      (409 with missing deps). Exposed to businesses via `GET /api/owner/modules`.
+      Historical records untouched when modules are disabled (gating only, never deletion).
+- [x] **Design settings**: global design (app logo upload as capped data-URL, login
+      background, primary/secondary colors, typography, default theme, sidebar style, border
+      radius, animation preference, default language) + per-business logo; live preview
+      panel before saving; applied at runtime via CSS variables (`client/src/design.ts`) on
+      the login page and both panels; invalid colors/fonts/logos rejected server-side.
+- [x] **General settings**: currency, exchange rates, time zone, date format, fiscal year,
+      accounting policy, invoice numbering, tax config, print preferences, security
+      policies, notification preferences — validated server-side, persisted in `settings`
+      table, round-trip tested. Public endpoint `GET /api/settings/public` exposes design
+      only (no secrets).
+- [x] **Announcements**: `announcements` table + Office 4 CRUD/toggle interface (delivery
+      lands in Phase 8 as specified).
+- [x] Office 4 SPA: 6-page rail navigation (dashboard/businesses/users/modules/design/
+      settings), responsive shell reused from Phase 1; i18n keys added in en/fa/ps.
+- [x] Tests: `server/tests/office4.test.ts` (30 tests) — see TEST_RESULTS.md.
+
 ## Not Implemented (deliberately — future phases)
 
 Accounting, purchases, sales, returns, inventory, inter-store trading, customers/suppliers,

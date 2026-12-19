@@ -22,6 +22,12 @@ export function hashToken(token: string): string {
   return createHmac('sha256', sessionSecret()).update(token).digest('hex');
 }
 
+/** Parse SQLite 'YYYY-MM-DD HH:MM:SS' (UTC) or ISO-8601 strings safely to epoch ms. */
+export function parseDbDate(iso: string): number {
+  const normalized = iso.includes('T') || iso.endsWith('Z') ? iso : iso.replace(' ', 'T') + 'Z';
+  return Date.parse(normalized);
+}
+
 export function generateToken(): string {
   return randomBytes(32).toString('hex');
 }
@@ -55,7 +61,7 @@ export function findSessionUser(db: Db, token: string): (SessionUser & { session
   const row = db
     .prepare(
       `SELECT s.id AS session_id, s.mfa_verified, s.expires_at, s.revoked_at,
-              u.id AS user_id, u.tenant_id, u.email, u.role, u.status, u.mfa_enabled
+              u.id AS user_id, u.tenant_id, u.email, u.role, u.status, u.mfa_enabled, u.expires_at AS user_expires
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ?`,
     )
@@ -71,12 +77,15 @@ export function findSessionUser(db: Db, token: string): (SessionUser & { session
         role: Role;
         status: string;
         mfa_enabled: number;
+        user_expires: string | null;
       }
     | undefined;
   if (!row) return null;
   if (row.revoked_at) return null;
-  if (new Date(row.expires_at.replace(' ', 'T') + 'Z').getTime() <= Date.now()) return null;
+  if (parseDbDate(row.expires_at) <= Date.now()) return null;
   if (row.status !== 'active') return null;
+  // Expired accounts lose every session immediately.
+  if (row.user_expires && parseDbDate(row.user_expires) <= Date.now()) return null;
   return {
     id: row.user_id,
     tenantId: row.tenant_id,
@@ -95,6 +104,13 @@ export function revokeSession(db: Db, sessionId: number): void {
 
 export function revokeAllUserSessions(db: Db, userId: number): void {
   db.prepare(`UPDATE sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL`).run(userId);
+}
+
+export function revokeTenantSessions(db: Db, tenantId: number): void {
+  db.prepare(
+    `UPDATE sessions SET revoked_at = datetime('now')
+     WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE tenant_id = ?)`,
+  ).run(tenantId);
 }
 
 export function markMfaVerified(db: Db, sessionId: number): void {

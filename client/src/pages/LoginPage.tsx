@@ -7,6 +7,7 @@ type Step = 'credentials' | 'mfa';
 
 export function LoginPage({
   portal,
+  logoSrc,
   t,
   lang,
   onLang,
@@ -16,6 +17,7 @@ export function LoginPage({
   onNavigate,
 }: {
   portal: 'owner' | 'office4';
+  logoSrc?: string;
   t: (k: string) => string;
   lang: Lang;
   onLang: (l: Lang) => void;
@@ -84,7 +86,7 @@ export function LoginPage({
           <LangSelect lang={lang} onChange={onLang} label={t('language')} />
           <ThemeToggle theme={theme} onChange={onTheme} lightLabel={t('light')} darkLabel={t('dark')} />
         </div>
-        <Brand faName={t('appNameFa')} />
+        <Brand faName={t('appNameFa')} src={logoSrc} />
         <h1>{isOffice4 ? t('office4LoginTitle') : t('ownerLoginTitle')}</h1>
         <p className="subtitle">{isOffice4 ? t('office4LoginSubtitle') : t('ownerLoginSubtitle')}</p>
 

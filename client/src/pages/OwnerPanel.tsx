@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, type ApiUser } from '../api';
-import { ErrorState, Shell, Spinner } from '../components/ui';
+import { ErrorState, IconOverview, Shell, Spinner } from '../components/ui';
 import { formatDate, formatNumber, type Lang } from '../i18n';
 
 interface OwnerOverview {
@@ -17,6 +17,7 @@ export function OwnerPanel({
   onTheme,
   onSignOut,
   onSessionExpired,
+  logoSrc,
 }: {
   user: ApiUser;
   t: (k: string) => string;
@@ -26,6 +27,7 @@ export function OwnerPanel({
   onTheme: (v: 'light' | 'dark') => void;
   onSignOut: () => void;
   onSessionExpired: () => void;
+  logoSrc: string;
 }) {
   const [data, setData] = useState<OwnerOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,19 @@ export function OwnerPanel({
   useEffect(load, [load]);
 
   return (
-    <Shell title={t('businessPanel')} faName={t('appNameFa')} lang={lang} onLang={onLang} theme={theme} onTheme={onTheme} t={t} onSignOut={onSignOut}>
+    <Shell
+      title={t('businessPanel')}
+      nav={[
+        { id: 'overview', label: t('overview'), icon: <IconOverview />, active: true, onClick: () => undefined },
+      ]}
+      logoSrc={logoSrc}
+      lang={lang}
+      onLang={onLang}
+      theme={theme}
+      onTheme={onTheme}
+      t={t}
+      onSignOut={onSignOut}
+    >
       {error && <ErrorState message={error} onRetry={load} />}
       {!error && !data && <Spinner label={t('loading')} />}
       {data && (
