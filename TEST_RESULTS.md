@@ -270,3 +270,44 @@ supplier → credit purchase 20,700 (landed 700 split) → valuation 20,700 → 
 payment → AP 10,700 `partial` → advance 5,000 + apply → transfers with real movement ids →
 duplicate serial 409 → adjustments/counts → invalid_spec → **serial-integrity retest
 (all guards + re-receipt)** → TB/BS balanced after every operation.
+
+---
+
+## Phase 5 — Sales, Returns & Quick Trading (2026-12-19)
+
+**Suite: `npm test` → 9 files, 171/171 passing** (foundation 26, office4 30,
+accounting 32, inventory 13, purchases 14, **sales 19, returns 13, trading 12**,
+i18n 12). `npm run typecheck` 0 errors; `npm run build` OK. office4 expectations
+updated for the four new available modules (shipped list 11, dashboard `total − 11`,
+requireModule-503 now `pc_builder`).
+
+| Required scenario | Test(s) |
+|---|---|
+| All sales types | sales: cash / credit / partial / installment suites (stock, register, journal, due date, AR FIFO) |
+| Wholesale + retail pricing, discounts, trade-ins, service sales | POS lookup defaults (no cost leak), pro-rata order discount, trade-in receipt + journal, 4200 service revenue |
+| Suspended sales + quotations | draft changes nothing → complete posts once (re-complete 409), delete draft, quote convert exactly-once + cancel |
+| Customer receipts / advances / credit balances | FIFO receipt closes AR; advance → 2150 credit balance → `advances/apply` → AR closed, remainder stays |
+| Duplicate submissions | `client_ref` idempotency on sale, sales return, purchase return, quick trade (200 + `duplicate:true`, single stock/journal effect) |
+| Simultaneous serial-number sales | two parallel POSTs same serial → exactly `{201, 409}`; tracked sales require exact serials |
+| Financial rollback | mixed-serial failure leaves stock, cash and journal untouched |
+| Staff cost visibility | staff sees no `totalCost`/`grossProfit`/`cogs`; owner does |
+| Returns full/partial, caps | credit note restores sellable stock + reverses revenue/COGS; cash refund moves register; cumulative cap 409 `return_exceeds_sold` |
+| Exchanges | return + replacement sale in one tx; AR nets (400 − 400 + 350 = 350) |
+| Defective classification | defective return lands in `defective` bucket, never `new`/`used` |
+| Warranty returns | sold serial reactivates to `in_stock` and resells |
+| Purchase returns | AP debit note (carrying value), cash refund, per-line cap 409, returned serial retired + sibling still sellable |
+| Commission accounting (Example C) | consign 10 → sell 10 → Cr4900 2,500 only (no Cr4100), payable 20,000, statement `commissionIncome`, over-consignment 409, `below_owner_price` 400 |
+| Temporary custody (Example B) | borrow/return move no money or journal (`entryId:null`), pending custody tracked, over-return 409 |
+| Accounting Example A | rev 22,500 / COGS 20,000 / GP 2,500 / cash 22,500 / 2170 payable 20,000 / stock 0; with 300 expenses → contribution **2,200** (reported, not an account) |
+| Partial settlements | settlement trades drop 2170/1170 stepwise (20,000 → 8,000; 1,500 → 0), directions never netted |
+| Supply, direct delivery, exchange | FIFO cogs, return caps at sale price, principal vs agent legs, two-sided exchange stock/ledger |
+| Inter-shop statements | products received/supplied/returned, pending custody, opening/closing 1170+2170, margins, commission |
+| Workload >100 tx/day | 120 rapid quick-trades in one day: all posted, stock nets 0, cash +18,000, summary 120/18,000/12,000/6,000, every trading journal balanced |
+| Accounting reconciliation | mixed return sequence: all journal entries balance (dr = cr), AR matches statement, stock conditions correct |
+
+**Live API smoke (Phase 5, server on :3000):** migration 006 applied over the existing
+Phase-4 database (journal_lines rebuild preserved posted rows; `party 'shop'` check live;
+1170/2150/2170 present; modules available) → login → shop create → quick trade posts with
+balanced legs `[1200 Dr200, 5100 Dr200, 4100 Cr300, 2170 Cr200, 1010 Dr300, 1200 Cr200]`
+→ summary/statement/POS endpoints respond → serialized trade correctly409
+`serials_required`, re-sale after full issue correctly 409 `insufficient_stock`.

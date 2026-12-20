@@ -312,7 +312,7 @@ describe('module control center', () => {
     for (const code of ['accounting', 'sales', 'purchases', 'inventory', 'employees', 'pc_builder', 'reports']) {
       expect(codes).toContain(code);
     }
-    // Phases 3+4 ship the finance core and the trade core: exactly these are available.
+    // Phases 3–5 ship the finance core, trade core, and sales/trading core.
     const shipped = [
       'accounting',
       'cash_bank',
@@ -321,6 +321,10 @@ describe('module control center', () => {
       'inventory',
       'purchases',
       'suppliers',
+      'sales',
+      'returns',
+      'trading',
+      'customers',
     ];
     for (const m of res.body.modules as { code: string; availability: string }[]) {
       if (shipped.includes(m.code)) expect(m.availability).toBe('available');
@@ -450,8 +454,8 @@ describe('module control center', () => {
       return { res, nextCalled };
     };
 
-    // Unavailable module (all business modules are unavailable in Phase 2) → 503.
-    const un = run(requireModule('sales'));
+    // Unavailable module (pc_builder never ships in Phases 1–5) → 503.
+    const un = run(requireModule('pc_builder'));
     expect(un.nextCalled).toBe(false);
     expect(un.res.statusCode).toBe(503);
     expect((un.res.body as { error: string }).error).toBe('module_unavailable');
@@ -679,8 +683,9 @@ describe('office 4 dashboard', () => {
     expect(b.businesses.total).toBeGreaterThanOrEqual(1);
     expect(b.users.owners).toBeGreaterThanOrEqual(1);
     expect(b.modules.total).toBeGreaterThanOrEqual(18);
-    // Phases 3+4 enable 7 modules (4 finance + inventory/purchases/suppliers); rest unavailable.
-    expect(b.modules.unavailable).toBe(b.modules.total - 7);
+    // Phases 3–5 enable 11 modules (4 finance + inventory/purchases/suppliers
+    // + sales/returns/trading/customers); rest unavailable.
+    expect(b.modules.unavailable).toBe(b.modules.total - 11);
     expect(b.failedLogins24h).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(b.recentActivities)).toBe(true);
     expect(b.recentActivities.length).toBeGreaterThanOrEqual(1);

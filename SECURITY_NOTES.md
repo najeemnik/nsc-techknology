@@ -177,3 +177,35 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   expiry/release scheduling is not automated.
 - Audit trail covers 12 Phase 4 actions (see above) but not yet warehouse/brand/model
   edits, product updates/deletes or reservation changes.
+
+## Phase 5 — Sales, Returns & Quick Trading (2026-12-19)
+
+- **Cost/profit visibility:** POS lookup, staff-role sale responses, and every
+  staff-visible sale payload exclude `totalCost`, `grossProfit` and per-line `cogs`.
+  Purchase price is never part of any staff-visible response; owner/manager see it.
+- **Route gates:** `/api/sales` + `/api/customers` → owner/manager/**staff**;
+  `/api/returns` + `/api/trading` → owner/manager only; each router additionally runs
+  `requireModule(...)` (403 disabled / 503 unavailable), `ensureAccountingDefaults`
+  and `ensureInventoryDefaults`. Returns/trading never expose staff shortcuts.
+- **Ledger integrity:** sales/returns/trading post through `postJournal` only —
+  balanced-entry guard (≥2 legs, exact decimals), immutability triggers on posted
+  entries unchanged. Account codes are closed-vocabulary (`SYSTEM_ACCOUNTS`);
+  `party_type` CHECK extended to `'shop'` via a **table rebuild that preserves every
+  posted line** (verified before/after row counts on seeded data).
+- **Money handling:** exact-decimal arithmetic everywhere (`decAdd`/`decSub` — no
+  SQLite `SUM()` over TEXT decimals, no float totals); FX rates only from
+  `lookup_fx` (missing rate → 400); quick trades are functional-currency only by design.
+- **Anti-double-posting:** partial UNIQUE `client_ref` indexes on sales, sales_returns,
+  purchase_returns, quick_trades, quotations, customer_payments + pre-insert lookups
+  returning the original document (`duplicate:true`, HTTP 200).
+- **Return abuse controls:** cumulative quantity caps per original line
+  (`return_exceeds_sold` / `return_exceeds_purchased`), custody/consignment/supply
+  pending guards (current row excluded), serial returns only when the serial actually
+  left as `sold`, defective/repairable/supplier-return units restock into the
+  **defective** bucket — never sellable stock.
+- **PATCH safety (carried forward):** customers/shops PATCH validate the entire
+  payload before a single UPDATE (no partial writes on a later field's 400).
+- **Audit:** Phase 5 actions audited — customer created/deleted/payment/advance,
+  sale created/completed/deleted, quotation created/converted, sales & purchase
+  return created, shop created, quick trade created (see `audit_log` actions
+  `sales.*`, `returns.*`, `trading.*`).

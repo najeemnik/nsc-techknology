@@ -174,3 +174,51 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   and never touch account 1200; (3) **suppliers/categories/warehouses PATCH** validate
   the whole payload before applying anything, so a later field's 400 can no longer leave
   earlier fields changed. Regression tests added (suite 123 → **127/127**).
+
+## Phase 5 — Sales, Returns & Quick Trading (2026-12-19)
+
+- **Migration `006_sales_trading.sql`:** customers, shops, sales + sale_lines,
+  customer_payments (+ FIFO allocations), quotations + lines, sales_returns
+  (+lines with `disposition` sellable|open_box|used|defective|repairable|supplier_return
+  + `restock_condition`), purchase_returns (+lines), quick_trades (11 `trade_type`s,
+  stored derived figures, `settlement_status`), stock_reservations `+customer_id/sale_id`,
+  **stock_movements rebuild** (adds `sale/return/trade_*` kinds), **journal_lines rebuild**
+  (adds party `'shop'`), account backfill **1170 / 2150 / 2170**, module availability for
+  `sales|returns|trading|customers`. Each file runs once (`schema_migrations`).
+- **Sales engine (`server/src/sales.ts`):** cash/credit/partial/installment, retail vs
+  wholesale channel, split payments per register, tendered→change (cash may cover only
+  `total − tradeIn`), trade-in receipt (Dr1200), order discount pro-rata into revenue,
+  suspended drafts (no stock/journal until `POST /:id/complete`), idempotent `client_ref`,
+  **one journal per sale** (Dr registers + Dr1200 trade-in + Dr1100 AR residual /
+  Cr4100+Cr4200 revenue + Dr5100/Cr1200 COGS), `paid_func` stored functional.
+  Walk-in customer (`WALKIN`) is seeded lazily — guarded by code, not "any customer exists".
+- **Customer AR:** payments Dr register / Cr1100 with FIFO `allocateToSales`; advances
+  Dr register / Cr2150 with `applyCustomerAdvance` (Dr2150/Cr1100 per sale); statements =
+  AR open items (kind `ar` → customers) + 2150 balances.
+- **Returns (`postSaleReturn` / `postPurchaseReturn`):** cumulative qty caps per
+  sale/purchase line (409 `return_exceeds_sold` / `return_exceeds_purchased`), disposition
+  → restock mapping where **defective/repairable/supplier_return never re-enter sellable
+  stock**, warranty returns reactivate sold serials (`restoreSerials`), exchanges post the
+  replacement sale inside the **same transaction**, purchase returns settle via AP debit
+  note or cash refund at carrying value; returned serials retire to inactive history.
+- **Quick Trading (`server/src/trading.ts`):** all 11 types in one atomic document —
+  buy/credit+resell (Dr1200/Cr2170 + full sale legs), custody/consignment (value 0,
+  **history only** — Example B), commission sale & agent direct-delivery (Cr4900 only,
+  never Cr4100 — Example C, `below_owner_price` guard), supply out/return (1170 party
+  shop), direct delivery principal/agent, inter-store exchange (both sides), settlements
+  (Dr2170/Cr1010 or Dr1010/Cr1170 — directions never netted). `direct_expenses` posts
+  Dr6900/Cr1010; **contribution = margin − expenses** is stored/reported, never an account
+  and never called net profit. Pending custody/consignment/supply guards exclude the
+  current row. Money math is exact: SQLite `SUM()` on TEXT decimals is never used —
+  totals reduce in JS with `decAdd`.
+- **Visibility:** `/api/sales` + `/api/customers` = owner/manager/**staff** (staff responses
+  strip `totalCost`/`grossProfit`/`cogs`); `/api/returns` + `/api/trading` = owner+manager;
+  each router also runs `requireModule`, `ensureAccountingDefaults` and
+  `ensureInventoryDefaults`. POS helpers: `GET /api/sales/pos/lookup` (barcode|serial|q,
+  channel default price, stock, **no cost**) and `/pos/recent` (last customers + top
+  products 30d). `purchase-cost/profit visibility restricted to authorized users`.
+- **Phase 5 requirements audit:** tendered-vs-trade-in rule (`tendered ≥ total − tradeIn`),
+  `ensureCustomersDefaults` seeded by WALKIN code, serial-return guard accepts only
+  `sold` serials, `receiveOwned` passes **total** value to `receiveStock` (per-unit only to
+  serial rows), pending guards exclude the current trade row, shop-statement payable is
+  credit-positive, commission rows excluded from headline revenue.

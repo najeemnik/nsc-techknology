@@ -16,6 +16,10 @@ import { expensesRouter } from './routes/expenses.js';
 import { inventoryRouter } from './routes/inventory.js';
 import { suppliersRouter } from './routes/suppliers.js';
 import { purchasesRouter } from './routes/purchases.js';
+import { customersRouter } from './routes/customers.js';
+import { salesRouter } from './routes/sales.js';
+import { returnsRouter } from './routes/returns.js';
+import { tradingRouter } from './routes/trading.js';
 import { securityHeaders } from './middleware.js';
 
 export function createApp(): express.Express {
@@ -43,6 +47,10 @@ export function createApp(): express.Express {
   app.use('/api/inventory', inventoryRouter);
   app.use('/api/suppliers', suppliersRouter);
   app.use('/api/purchases', purchasesRouter);
+  app.use('/api/customers', customersRouter);
+  app.use('/api/sales', salesRouter);
+  app.use('/api/returns', returnsRouter);
+  app.use('/api/trading', tradingRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });

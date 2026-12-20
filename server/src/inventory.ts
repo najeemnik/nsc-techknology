@@ -779,7 +779,8 @@ function currentUnitCost(c: Db, tenantId: number, key: StockKey): Dec {
 }
 
 /** Issue-side guard: a serial being removed must be live, in stock, and at this warehouse. */
-function assertIssuableSerials(
+/** Assert every serial is live, in stock, of this product, at this warehouse. */
+export function assertIssuableSerials(
   c: Db,
   tenantId: number,
   productId: number,
@@ -800,13 +801,78 @@ function assertIssuableSerials(
 }
 
 /** Receipt-side guard: cannot receive a serial that is already live in stock or registered elsewhere. */
-function assertReceivableSerials(c: Db, tenantId: number, productId: number, serials: string[]): void {
+export function assertReceivableSerials(c: Db, tenantId: number, productId: number, serials: string[]): void {
   for (const s of serials) {
     const row = c
       .prepare('SELECT product_id, status FROM serial_numbers WHERE tenant_id = ? AND serial = ? AND active = 1')
       .get(tenantId, s) as { product_id: number; status: string } | undefined;
     if (row && (row.status === 'in_stock' || row.product_id !== productId)) {
       throw new AccountingError('serial_duplicate', 409);
+    }
+  }
+}
+
+/** Sale-side serial bookkeeping: units leave our stock as `sold`. The row stays
+ *  active as history, so a warranty return can reactivate it later and the
+ *  partial unique index still blocks a second live row. */
+export function sellSerials(c: Db, tenantId: number, productId: number, serials: string[]): void {
+  if (serials.length === 0) return;
+  const res = c
+    .prepare(
+      `UPDATE serial_numbers SET status = 'sold', warehouse_id = NULL, updated_at = datetime('now')
+       WHERE tenant_id = ? AND product_id = ? AND active = 1 AND status = 'in_stock'
+         AND serial IN (${serials.map(() => '?').join(',')})`,
+    )
+    .run(tenantId, productId, ...serials);
+  if (Number(res.changes) !== serials.length) throw new AccountingError('serial_not_in_stock', 409);
+}
+
+/** Return-side serial bookkeeping: reactivate (or insert) rows back into stock. */
+export function restoreSerials(
+  c: Db,
+  tenantId: number,
+  productId: number,
+  serials: string[],
+  ctx: {
+    warehouseId: number;
+    variantId?: number;
+    condition: StockCondition;
+    ownership: StockOwnership;
+    cost?: Dec | null;
+    source: string;
+    sourceId: number;
+  },
+): void {
+  if (serials.length === 0) return;
+  assertReceivableSerials(c, tenantId, productId, serials);
+  for (const s of serials) {
+    const active = c
+      .prepare('SELECT id FROM serial_numbers WHERE tenant_id = ? AND serial = ? AND active = 1')
+      .get(tenantId, s) as { id: number } | undefined;
+    if (active) {
+      c.prepare(
+        `UPDATE serial_numbers SET status = 'in_stock', warehouse_id = ?, condition = ?, ownership = ?,
+           cost = ?, product_id = ?, updated_at = datetime('now')
+         WHERE id = ?`,
+      ).run(ctx.warehouseId, ctx.condition, ctx.ownership, ctx.cost ?? null, productId, active.id);
+    } else {
+      c.prepare(
+        `INSERT INTO serial_numbers
+           (tenant_id, serial, product_id, variant_id, warehouse_id, status, ownership, condition,
+            cost, source, source_id, active)
+         VALUES (?, ?, ?, ?, ?, 'in_stock', ?, ?, ?, ?, ?, 1)`,
+      ).run(
+        tenantId,
+        s,
+        productId,
+        ctx.variantId ?? 0,
+        ctx.warehouseId,
+        ctx.ownership,
+        ctx.condition,
+        ctx.cost ?? null,
+        ctx.source,
+        ctx.sourceId,
+      );
     }
   }
 }

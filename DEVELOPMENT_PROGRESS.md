@@ -190,14 +190,53 @@ statement UI remains deferred to Phase 7 by scope.
 
 ## Not Implemented (deliberately — future phases)
 
-Sales/customers/AR invoices, purchase/sales returns, employees, warranty & repair
-workflow (warranty dates are stored on serials/purchases only), PC Builder,
-reports/dashboards UI (statement **services** shipped in Phase 3; supplier statement
-**service** shipped in Phase 4), invoices/PDF, scheduled notifications, PWA/offline,
-email delivery, expense recurrence **scheduler** (interval is stored; no background job
-yet), serialized-product enforcement for sales issues (Phase 5 will consume the same
-serial helpers).
+Employees, warranty & repair **workflow** (warranty dates are stored on
+serials/purchases/returns; no repair tickets yet), PC Builder, reports/dashboards UI
+(statement **services** shipped in Phases 3–5: supplier, customer AR, shop statement,
+quick-trading summary), invoices/PDF, scheduled notifications, PWA/offline, email
+delivery, expense recurrence **scheduler** (interval is stored; no background job yet),
+POS UI (barcode/keyboard/quick-entry form are Phase 7 — API affordances shipped in
+Phase 5), shop management UI, multi-currency quick trades (functional-only by design).
 
 ## Next
 
-Await Phase 5 instructions.
+Await Phase 6 instructions.
+
+---
+
+# Phase 5 — Sales, Returns & Quick Trading (2026-12-19)
+
+- [x] Migration `006_sales_trading.sql` — customers, shops, sales/quotations/returns/
+      quick_trades/customer payments tables, stock_reservations columns, stock_movements
+      rebuild (new sale/return/trade kinds), journal_lines rebuild (party `'shop'`),
+      accounts 1170/2150/2170 backfill, module availability for
+      sales/returns/trading/customers. Applies automatically; verified on a fresh DB and
+      over the existing Phase-4 database (posted journal rows preserved).
+- [x] **Sales engine** — cash/credit/partial/installment, channel defaults, split
+      register payments, tendered→change (covers `total − tradeIn`), trade-in receipt,
+      pro-rata order discount, suspended drafts + complete/delete, quotations
+      create/convert/cancel, idempotent `client_ref`, one balanced journal per sale,
+      staff-safe results. POS `lookup` + `recent` endpoints (no cost exposure).
+- [x] **Customer AR** — customer CRUD + statement (open items + advances), receipts with
+      FIFO allocation, advances (2150) with apply-against-sales.
+- [x] **Returns engine** — sales returns (credit note / cash refund / exchange) with
+      cumulative caps, disposition→restock mapping (defective never sellable), warranty
+      serial reactivation, exchanges nested in one transaction; purchase returns
+      (AP debit note / cash refund) with per-line caps and serial retirement.
+- [x] **Quick Trading engine** — all 11 types with automatic stock + accounting:
+      Examples A/B/C verified (GP 2,500 → contribution 2,200 with expenses; custody =
+      history only; commission via 4900 only), settlements never netted, shop statement
+      (flows, pending custody, opening/closing 1170/2170, margins, commission),
+      trading summary (contribution explicitly not net profit), exact-decimal totals.
+- [x] Routers `routes/{customers,sales,returns,trading}.ts` mounted in `app.ts`
+      (requireAuth + requireRole + requireModule + defaults middleware + audit).
+- [x] Tests: **sales 19, returns 13, trading 12** — full suite **171/171**; office4
+      expectations updated (11 modules, `pc_builder` 503 probe); typecheck 0; build OK.
+- [x] Live smoke on :3000 — migration over existing data, shop/trade/journal/statement
+      probes, guards (`serials_required`, `insufficient_stock`) behave.
+- [x] Requirements audit fixes: tendered/trade-in rule, WALKIN-by-code seeding,
+      sold-serial return guard, total-value receive, current-row-excluded pending
+      guards, credit-positive payable statement, commission excluded from revenue,
+      shops INSERT without nonexistent `notes` column, `p.sku`→`p.code`, no phantom
+      `payments` table in sale detail.
+- [x] Docs updated (this file, PROJECT_CONTEXT, TEST_RESULTS, SECURITY_NOTES).

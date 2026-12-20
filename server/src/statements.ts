@@ -405,7 +405,7 @@ export function openItems(
     `SELECT je.id AS entry_id, je.entry_no, je.entry_date AS date, je.description,
             jl.party_id,
             CASE jl.party_type
-              WHEN 'customer' THEN (SELECT name FROM partners WHERE id = jl.party_id)
+              WHEN 'customer' THEN (SELECT name FROM customers WHERE id = jl.party_id)
               WHEN 'supplier' THEN (SELECT name FROM suppliers WHERE id = jl.party_id)
               ELSE NULL END AS party_name,
             COALESCE(GROUP_CONCAT(CASE WHEN jl.side = 'debit'  THEN jl.amount_func END), '') AS d,

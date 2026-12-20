@@ -25,7 +25,7 @@ export interface JournalLineInput {
    */
   amountFunc?: Dec;
   memo?: string;
-  partyType?: 'customer' | 'supplier' | 'partner';
+  partyType?: 'customer' | 'supplier' | 'partner' | 'shop';
   partyId?: number;
 }
 
@@ -46,9 +46,12 @@ export const SYSTEM_ACCOUNTS: { code: string; name: string; type: string; subtyp
   { code: '1010', name: 'Cash on Hand', type: 'asset', subtype: 'cash' },
   { code: '1100', name: 'Accounts Receivable', type: 'asset', subtype: 'ar' },
   { code: '1150', name: 'Supplier Advances', type: 'asset', subtype: 'advances' },
+  { code: '1170', name: 'Inter-store Receivables', type: 'asset', subtype: 'inter_ar' },
   { code: '1200', name: 'Inventory', type: 'asset', subtype: 'inventory' },
   { code: '1500', name: 'Fixed Assets', type: 'asset', subtype: 'fixed' },
   { code: '2100', name: 'Accounts Payable', type: 'liability', subtype: 'ap' },
+  { code: '2150', name: 'Customer Advances', type: 'liability', subtype: 'advances' },
+  { code: '2170', name: 'Inter-store Payables', type: 'liability', subtype: 'inter_ap' },
   { code: '3100', name: 'Owner Capital', type: 'equity', subtype: 'capital' },
   { code: '3200', name: "Owner's Drawings", type: 'equity', subtype: 'drawings' },
   { code: '3300', name: 'Retained Earnings', type: 'equity', subtype: 'retained' },

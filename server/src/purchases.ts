@@ -17,7 +17,13 @@ import {
   lookupFx,
   postJournal,
 } from './accounting.js';
-import { defaultWarehouse, receiveStock, type StockCondition } from './inventory.js';
+import {
+  assertIssuableSerials,
+  defaultWarehouse,
+  issueStock,
+  receiveStock,
+  type StockCondition,
+} from './inventory.js';
 
 /** Purchases & supplier-settlement engine.
  *  Posting a purchase atomically updates: inventory (stock + cost layers),
@@ -822,5 +828,277 @@ export function applyAdvance(
     c.prepare('UPDATE supplier_payments SET applied_amount = ? WHERE id = ?').run(newApplied, payment.id);
 
     return { appliedFunc: totalApplied, entryId: created.entryId, allocations: allocations.length };
+  });
+}
+
+/* ------------------------- Purchase returns (debit notes) ------------------------- */
+
+export interface PurchaseReturnInput {
+  tenantId: number;
+  supplierId: number;
+  purchaseId?: number | null;
+  warehouseId?: number;
+  date: string;
+  reason: string;
+  settlement: 'ap' | 'cash';
+  registerId?: number;
+  lines: {
+    purchaseLineId?: number;
+    productId: number;
+    variantId?: number;
+    quantity: number;
+    condition?: 'new' | 'used';
+    serials?: string[];
+  }[];
+  clientRef?: string | null;
+  notes?: string | null;
+  createdBy: number;
+}
+
+/** Return goods to a supplier: issues stock out (at carrying value) and either
+ *  debits AP (debit note) or takes a cash refund — one atomic document.
+ *  Guards: cumulative quantity per referenced purchase line, serial discipline,
+ *  idempotent client refs. */
+export function postPurchaseReturn(
+  db: Db,
+  input: PurchaseReturnInput,
+): { returnId: number; returnNo: number; total: Dec; entryId: number | null; entryNo: number | null; duplicate?: boolean } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new AccountingError('invalid_date');
+  if (typeof input.reason !== 'string' || !input.reason.trim() || input.reason.length > 200) {
+    throw new AccountingError('invalid_reason');
+  }
+  if (input.settlement !== 'ap' && input.settlement !== 'cash') throw new AccountingError('invalid_settlement');
+  if (input.clientRef != null) {
+    if (typeof input.clientRef !== 'string' || !input.clientRef.trim() || input.clientRef.length > 100) {
+      throw new AccountingError('invalid_client_ref');
+    }
+    const dup = db
+      .prepare('SELECT id FROM purchase_returns WHERE tenant_id = ? AND client_ref = ?')
+      .get(input.tenantId, input.clientRef) as { id: number } | undefined;
+    if (dup) {
+      const r = db
+        .prepare('SELECT return_no, total, entry_id FROM purchase_returns WHERE id = ? AND tenant_id = ?')
+        .get(dup.id, input.tenantId) as { return_no: number; total: string; entry_id: number | null };
+      const entryNo = r.entry_id
+        ? ((db.prepare('SELECT entry_no FROM journal_entries WHERE id = ?').get(r.entry_id) as
+            | { entry_no: number }
+            | undefined)?.entry_no ?? null)
+        : null;
+      return { returnId: dup.id, returnNo: r.return_no, total: r.total as Dec, entryId: r.entry_id, entryNo, duplicate: true };
+    }
+  }
+  const supplier = db
+    .prepare('SELECT id, active FROM suppliers WHERE id = ? AND tenant_id = ?')
+    .get(input.supplierId, input.tenantId) as { id: number; active: number } | undefined;
+  if (!supplier || supplier.active !== 1) throw new AccountingError('supplier_not_found', 404);
+  if (!Array.isArray(input.lines) || input.lines.length === 0) throw new AccountingError('invalid_lines');
+
+  const warehouseId = input.warehouseId ?? defaultWarehouse(db, input.tenantId).id;
+  const wh = db
+    .prepare('SELECT id, active FROM warehouses WHERE id = ? AND tenant_id = ?')
+    .get(warehouseId, input.tenantId) as { id: number; active: number } | undefined;
+  if (!wh || wh.active !== 1) throw new AccountingError('warehouse_not_found', 404);
+
+  let purchase: { id: number; supplier_id: number } | undefined;
+  if (input.purchaseId) {
+    purchase = db
+      .prepare('SELECT id, supplier_id FROM purchases WHERE id = ? AND tenant_id = ?')
+      .get(input.purchaseId, input.tenantId) as { id: number; supplier_id: number } | undefined;
+    if (!purchase) throw new AccountingError('purchase_not_found', 404);
+    if (purchase.supplier_id !== input.supplierId) throw new AccountingError('invalid_purchase', 400);
+  }
+
+  // validate every line (quantities, serials, cumulative caps) before writing
+  interface ValidatedLine {
+    purchaseLineId: number | null;
+    productId: number;
+    variantId: number;
+    condition: StockCondition;
+    quantity: number;
+    serials: string[] | null;
+  }
+  const validated: ValidatedLine[] = [];
+  for (const raw of input.lines) {
+    const productId = Number(raw.productId);
+    if (!Number.isInteger(productId)) throw new AccountingError('invalid_product');
+    const product = db
+      .prepare('SELECT id, active, track_serials FROM products WHERE id = ? AND tenant_id = ?')
+      .get(productId, input.tenantId) as { id: number; active: number; track_serials: number } | undefined;
+    if (!product || product.active !== 1) throw new AccountingError('product_not_found', 404);
+    if (!Number.isInteger(raw.quantity) || raw.quantity <= 0) throw new AccountingError('invalid_quantity');
+    const condition = raw.condition ?? 'new';
+    if (condition !== 'new' && condition !== 'used') throw new AccountingError('invalid_condition');
+    const serials = raw.serials ? (raw.serials as unknown[]).map((s) => String(s)) : null;
+    if (serials) {
+      if (serials.some((s) => typeof s !== 'string' || !s.trim())) throw new AccountingError('invalid_serials');
+      if (new Set(serials).size !== serials.length) throw new AccountingError('duplicate_serials_in_line');
+      if (serials.length !== raw.quantity) throw new AccountingError('serial_qty_mismatch', 400);
+    }
+    if (product.track_serials === 1 && (!serials || serials.length === 0)) {
+      throw new AccountingError('serials_required', 400);
+    }
+
+    // resolve + cap against the referenced purchase line
+    let purchaseLineId: number | null = null;
+    if (purchase) {
+      let pl: { id: number; quantity: number } | undefined;
+      if (raw.purchaseLineId) {
+        pl = db
+          .prepare('SELECT id, quantity FROM purchase_lines WHERE id = ? AND purchase_id = ?')
+          .get(Number(raw.purchaseLineId), purchase.id) as { id: number; quantity: number } | undefined;
+        if (!pl) throw new AccountingError('invalid_line');
+      } else {
+        pl = db
+          .prepare(
+            'SELECT id, quantity FROM purchase_lines WHERE purchase_id = ? AND product_id = ? AND variant_id = ? ORDER BY id LIMIT 1',
+          )
+          .get(purchase.id, productId, Number(raw.variantId) || 0) as { id: number; quantity: number } | undefined;
+        if (!pl) throw new AccountingError('invalid_line');
+      }
+      const already = db
+        .prepare(`SELECT COALESCE(SUM(quantity), 0) AS q FROM purchase_return_lines WHERE purchase_line_id = ?`)
+        .get(pl.id) as { q: number };
+      if (already.q + raw.quantity > pl.quantity) {
+        throw new AccountingError('return_exceeds_purchased', 409);
+      }
+      purchaseLineId = pl.id;
+    }
+    validated.push({
+      purchaseLineId,
+      productId,
+      variantId: Number(raw.variantId) || 0,
+      condition,
+      quantity: raw.quantity,
+      serials,
+    });
+  }
+
+  return withTransaction((c) => {
+    let refundReg: { id: number; account_id: number; currency: string } | null = null;
+    if (input.settlement === 'cash') {
+      const functional = getFunctionalCurrency(c, input.tenantId);
+      refundReg =
+        (input.registerId
+          ? (c
+              .prepare('SELECT id, account_id, currency FROM registers WHERE id = ? AND tenant_id = ?')
+              .get(input.registerId, input.tenantId) as
+              | { id: number; account_id: number; currency: string }
+              | undefined)
+          : (defaultCashRegister(c, input.tenantId) as { id: number; account_id: number; currency: string } | undefined)) ??
+        null;
+      if (!refundReg) throw new AccountingError('register_not_found', 404);
+      if (refundReg.currency !== functional) throw new AccountingError('currency_mismatch', 409);
+    }
+
+    const returnNo =
+      (c.prepare('SELECT COALESCE(MAX(return_no), 0) AS n FROM purchase_returns WHERE tenant_id = ?').get(
+        input.tenantId,
+      ) as { n: number }).n + 1;
+    const info = c
+      .prepare(
+        `INSERT INTO purchase_returns
+           (tenant_id, return_no, supplier_id, purchase_id, warehouse_id, return_date, reason,
+            settlement, currency, notes, client_ref, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.tenantId,
+        returnNo,
+        input.supplierId,
+        purchase ? purchase.id : null,
+        warehouseId,
+        input.date,
+        input.reason.trim(),
+        input.settlement,
+        getFunctionalCurrency(c, input.tenantId),
+        input.notes ?? null,
+        input.clientRef ?? null,
+        input.createdBy,
+      );
+    const returnId = Number(info.lastInsertRowid);
+
+    const insLine = c.prepare(
+      `INSERT INTO purchase_return_lines
+         (return_id, purchase_line_id, product_id, variant_id, condition, quantity, unit_cost, line_total, serials)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    let total: Dec = '0';
+    for (const l of validated) {
+      if (l.serials) assertIssuableSerials(c, input.tenantId, l.productId, warehouseId, l.serials);
+      const issued = issueStock(
+        c,
+        input.tenantId,
+        { warehouseId, productId: l.productId, variantId: l.variantId, condition: l.condition, ownership: 'owned' },
+        l.quantity,
+        {
+          date: input.date,
+          kind: 'purchase_return',
+          refType: 'purchase_return',
+          refId: returnId,
+          createdBy: input.createdBy,
+          serials: l.serials ?? undefined,
+        },
+      );
+      // serials leave for the supplier: retire to inactive history
+      if (l.serials) {
+        const res = c
+          .prepare(
+            `UPDATE serial_numbers SET status = 'retired', active = 0, warehouse_id = NULL, updated_at = datetime('now')
+             WHERE tenant_id = ? AND product_id = ? AND active = 1 AND status = 'in_stock'
+               AND serial IN (${l.serials.map(() => '?').join(',')})`,
+          )
+          .run(input.tenantId, l.productId, ...(l.serials as string[]));
+        if (Number(res.changes) !== l.serials.length) throw new AccountingError('serial_not_in_stock', 409);
+      }
+      const unitCost = decDiv(issued.valueFunc, String(l.quantity));
+      insLine.run(
+        returnId,
+        l.purchaseLineId,
+        l.productId,
+        l.variantId,
+        l.condition,
+        l.quantity,
+        unitCost,
+        issued.valueFunc,
+        l.serials ? JSON.stringify(l.serials) : null,
+      );
+      total = decAdd(total, issued.valueFunc);
+    }
+
+    let entryId: number | null = null;
+    let entryNo: number | null = null;
+    if (decCmp(total, '0') > 0) {
+      const ap = findAccount(c, input.tenantId, '2100');
+      const inv = findAccount(c, input.tenantId, '1200');
+      if (!ap || !inv) throw new AccountingError('account_not_found', 404);
+      const legs: Parameters<typeof postJournal>[1]['lines'] = [
+        input.settlement === 'cash' && refundReg
+          ? { accountId: refundReg.account_id, side: 'debit', amount: total }
+          : {
+              accountId: ap.id,
+              side: 'debit',
+              amount: total,
+              partyType: 'supplier',
+              partyId: input.supplierId,
+            },
+        { accountId: inv.id, side: 'credit', amount: total },
+      ];
+      const created = postJournal(c, {
+        tenantId: input.tenantId,
+        date: input.date,
+        description: `Purchase return #${returnNo}`,
+        sourceModule: 'purchases',
+        sourceRef: String(returnId),
+        createdBy: input.createdBy,
+        lines: legs,
+      });
+      entryId = created.entryId;
+      entryNo = created.entryNo;
+      c.prepare('UPDATE purchase_returns SET entry_id = ?, total = ? WHERE id = ?').run(entryId, total, returnId);
+    } else {
+      c.prepare('UPDATE purchase_returns SET total = ? WHERE id = ?').run(total, returnId);
+    }
+
+    return { returnId, returnNo, total, entryId, entryNo };
   });
 }
