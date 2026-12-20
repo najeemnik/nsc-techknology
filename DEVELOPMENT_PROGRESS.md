@@ -161,9 +161,20 @@ statement UI remains deferred to Phase 7 by scope.
       `requireAuth` + `requireRole('owner','manager')` + `requireModule(...)`; Office 4
       module matrix now exposes 7 available modules; `statements.ts` AP open items know
       supplier advances (1150) and subledger accounts.
-- [x] Tests: `purchases.test.ts` (12) + `inventory.test.ts` (11) covering every required
-      scenario — see TEST_RESULTS.md. Full suite **123/123**, typecheck 0, build OK,
+- [x] Tests: `purchases.test.ts` (14) + `inventory.test.ts` (13) covering every required
+      scenario — see TEST_RESULTS.md. Full suite **127/127**, typecheck 0, build OK,
       `npm audit --omit=dev` 0 vulnerabilities (no new dependencies).
+- [x] Phase 4 requirements audit (2026-12-19, brief re-read vs actual code): all required
+      capabilities present (exact per-category spec fields, custody/consignment buckets,
+      used-condition purchases, FX guard `fx_rate_required`, supplier history/statement/
+      prices, PO → goods-received flow, FIFO/wavg/specific valuation, reservations,
+      thresholds, slow-moving, authz + tenant scoping on all three routers). Three
+      verified defects fixed with regression tests: foreign-currency advances dropped
+      from supplier statement totals (live: `balance: -5700`); custody/consignment stock
+      unissuable — `issueStock` hit `consumeLayers` on layer-less non-owned buckets
+      (live:409 on return and transfer-out); suppliers/categories/warehouses PATCH
+      applying valid fields before a later field's400 (live: name changed on a rejected
+      payload). Live re-verify on :3000 green after fixes.
 - [x] Phase 4 defects fixed (found by re-inspection + live smoke, each fixed then
       retested): missing `serial_numbers` migration object; `source_type`→`source`
       column naming; supplier code >20 chars; adjustment/count INSERTs missing

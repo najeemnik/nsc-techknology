@@ -165,3 +165,12 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
 - **Purchase attachments:** ≤10 items, each a `data:image/…;base64` URL ≤60,000 chars with
   a non-empty name ≤100 chars (same convention as expense attachments); remote URLs are
   rejected and never fetched.
+- **Phase 4 requirements audit (2026-12-19) — three verified defects fixed:**
+  (1) the supplier statement converts **foreign-currency advances** to functional at
+  their payment-date FX rate (they used to vanish from `advances.total` while their
+  applied share still counted → negative balances); (2) non-owned (**custody/consignment**)
+  stock no longer routes through `consumeLayers` — it has no cost layers, so returns and
+  transfers out used to409 `insufficient_stock`; non-owned issues now leave at value 0
+  and never touch account 1200; (3) **suppliers/categories/warehouses PATCH** validate
+  the whole payload before applying anything, so a later field's 400 can no longer leave
+  earlier fields changed. Regression tests added (suite 123 → **127/127**).

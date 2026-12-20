@@ -815,6 +815,108 @@ describe('inventory movements, valuation & controls', () => {
     expect(zero.body.error).toBe('invalid_quantity');
   });
 
+  it('tracks custody stock separately: receive, return and transfer with zero GL value', async () => {
+    const owner = await ownerCookie();
+    const productId = await createProduct(owner, { name: 'Custody Cable' });
+
+    const wh2 = await request(app)
+      .post('/api/inventory/warehouses')
+      .set('Cookie', owner)
+      .send({ code: 'WH-C', name: 'Custody Branch' });
+    expect(wh2.status).toBe(201);
+
+    // receive5 units into custody — no GL entry (non-owned carries no value)
+    const inn = await request(app)
+      .post('/api/inventory/adjustments')
+      .set('Cookie', owner)
+      .send({
+        warehouseId: 1,
+        date: '2026-12-06',
+        reason: 'found',
+        lines: [{ productId, qtyDelta: 5, ownership: 'custody' }],
+      });
+    expect(inn.status).toBe(201);
+    expect(inn.body.entryId).toBeNull();
+
+    const stock = await request(app).get(`/api/inventory/stock?productId=${productId}`).set('Cookie', owner);
+    const cust = (stock.body.stock as { ownership: string; quantity: number }[]).find(
+      (s) => s.ownership === 'custody',
+    );
+    expect(cust?.quantity).toBe(5);
+
+    // valuation never counts custody toward owned value
+    const val = await request(app).get(`/api/inventory/valuation?productId=${productId}`).set('Cookie', owner);
+    expect(val.body.ownedValue).toBe('0');
+
+    // return2 units to the owner — previously409 insufficient_stock (non-owned
+    // stock has no cost layers, so it must not route through consumeLayers)
+    const back = await request(app)
+      .post('/api/inventory/adjustments')
+      .set('Cookie', owner)
+      .send({
+        warehouseId: 1,
+        date: '2026-12-06',
+        reason: 'other',
+        lines: [{ productId, qtyDelta: -2, ownership: 'custody' }],
+      });
+    expect(back.status).toBe(201);
+    expect(back.body.entryId).toBeNull();
+
+    // transfer the remaining3 custody units to the branch — also value-free
+    const move = await request(app)
+      .post('/api/inventory/transfers')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-06',
+        fromWarehouseId: 1,
+        toWarehouseId: wh2.body.id as number,
+        lines: [{ productId, quantity: 3, ownership: 'custody' }],
+      });
+    expect(move.status).toBe(201);
+
+    const stock2 = await request(app).get(`/api/inventory/stock?productId=${productId}`).set('Cookie', owner);
+    const rows2 = stock2.body.stock as { warehouseId: number; ownership: string; quantity: number }[];
+    expect(rows2.find((s) => s.warehouseId === 1 && s.ownership === 'custody')?.quantity ?? 0).toBe(0);
+    expect(
+      rows2.find((s) => s.warehouseId === (wh2.body.id as number) && s.ownership === 'custody')?.quantity,
+    ).toBe(3);
+
+    // still nothing owned → owned value stays0
+    const val2 = await request(app).get(`/api/inventory/valuation?productId=${productId}`).set('Cookie', owner);
+    expect(val2.body.ownedValue).toBe('0');
+  });
+
+  it('does not apply PATCH fields when a later field in the same payload is invalid', async () => {
+    const owner = await ownerCookie();
+
+    const cat = await request(app)
+      .post('/api/inventory/categories')
+      .set('Cookie', owner)
+      .send({ code: 'patched-cat', name: 'Original Cat' });
+    expect(cat.status).toBe(201);
+
+    const badCat = await request(app)
+      .patch(`/api/inventory/categories/${cat.body.id as number}`)
+      .set('Cookie', owner)
+      .send({ name: 'Renamed Cat', active: 'nope' });
+    expect(badCat.status).toBe(400);
+    expect(badCat.body.error).toBe('invalid_active');
+
+    const cats = await request(app).get('/api/inventory/categories').set('Cookie', owner);
+    const found = (cats.body.categories as { id: number; name: string }[]).find((c) => c.id === cat.body.id);
+    expect(found?.name).toBe('Original Cat'); // rejected payload changed nothing
+
+    const badWh = await request(app)
+      .patch('/api/inventory/warehouses/1')
+      .set('Cookie', owner)
+      .send({ name: 'Renamed WH', active: 'nope' });
+    expect(badWh.status).toBe(400);
+    expect(badWh.body.error).toBe('invalid_active');
+    const whs = await request(app).get('/api/inventory/warehouses').set('Cookie', owner);
+    const wh1 = (whs.body.warehouses as { id: number; name: string }[]).find((w) => w.id === 1);
+    expect(wh1?.name).toBe('Main Warehouse');
+  });
+
   it('runs physical stock counts: snapshot, variance posting, lock', async () => {
     const owner = await ownerCookie();
     const productId = await createProduct(owner, {});

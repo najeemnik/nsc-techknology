@@ -3,10 +3,10 @@ import { getDb } from '../db.js';
 import { audit } from '../audit.js';
 import { clientIp, requireAuth, requireRole, type AuthedRequest } from '../middleware.js';
 import { requireModule } from '../modules.js';
-import { AccountingError, ensureAccountingDefaults, getFunctionalCurrency } from '../accounting.js';
+import { AccountingError, ensureAccountingDefaults, getFunctionalCurrency, lookupFx } from '../accounting.js';
 import { applyAdvance, postSupplierPayment } from '../purchases.js';
 import { openItems } from '../statements.js';
-import { decAdd, decSub, isValidAmount, type Dec } from '../decimal.js';
+import { decAdd, decMul, decSub, isValidAmount, type Dec } from '../decimal.js';
 
 export const suppliersRouter = Router();
 suppliersRouter.use(requireAuth, requireRole('owner', 'manager'), requireModule('suppliers'));
@@ -150,6 +150,10 @@ suppliersRouter.patch('/:id', (req: AuthedRequest, res) => {
     const supplier = getSupplier(db, tenantId, req.params.id);
     const { name, contactPerson, phone, email, address, currency, paymentTermsDays, notes, active } =
       req.body ?? {};
+    // Validate the entire payload first, then apply in one UPDATE — a later
+    // field's 400 must never leave earlier fields silently changed.
+    const sets: string[] = [];
+    const vals: unknown[] = [];
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim() || name.length > 120) {
         res.status(400).json({ error: 'invalid_name' });
@@ -162,11 +166,8 @@ suppliersRouter.patch('/:id', (req: AuthedRequest, res) => {
         res.status(409).json({ error: 'name_taken' });
         return;
       }
-      db.prepare('UPDATE suppliers SET name = ? WHERE id = ? AND tenant_id = ?').run(
-        name.trim(),
-        supplier.id,
-        tenantId,
-      );
+      sets.push('name = ?');
+      vals.push(name.trim());
     }
     if (currency !== undefined) {
       if (
@@ -176,22 +177,16 @@ suppliersRouter.patch('/:id', (req: AuthedRequest, res) => {
         res.status(400).json({ error: 'invalid_currency' });
         return;
       }
-      db.prepare('UPDATE suppliers SET currency = ? WHERE id = ? AND tenant_id = ?').run(
-        currency,
-        supplier.id,
-        tenantId,
-      );
+      sets.push('currency = ?');
+      vals.push(currency);
     }
     if (paymentTermsDays !== undefined) {
       if (!Number.isInteger(Number(paymentTermsDays)) || Number(paymentTermsDays) < 0) {
         res.status(400).json({ error: 'invalid_terms' });
         return;
       }
-      db.prepare('UPDATE suppliers SET payment_terms_days = ? WHERE id = ? AND tenant_id = ?').run(
-        Number(paymentTermsDays),
-        supplier.id,
-        tenantId,
-      );
+      sets.push('payment_terms_days = ?');
+      vals.push(Number(paymentTermsDays));
     }
     const textFields: [string, unknown][] = [
       ['contact_person', contactPerson],
@@ -202,11 +197,8 @@ suppliersRouter.patch('/:id', (req: AuthedRequest, res) => {
     ];
     for (const [col, v] of textFields) {
       if (v !== undefined) {
-        db.prepare(`UPDATE suppliers SET ${col} = ? WHERE id = ? AND tenant_id = ?`).run(
-          typeof v === 'string' ? v : null,
-          supplier.id,
-          tenantId,
-        );
+        sets.push(`${col} = ?`);
+        vals.push(typeof v === 'string' ? v : null);
       }
     }
     if (active !== undefined) {
@@ -214,8 +206,12 @@ suppliersRouter.patch('/:id', (req: AuthedRequest, res) => {
         res.status(400).json({ error: 'invalid_active' });
         return;
       }
-      db.prepare('UPDATE suppliers SET active = ? WHERE id = ? AND tenant_id = ?').run(
-        active ? 1 : 0,
+      sets.push('active = ?');
+      vals.push(active ? 1 : 0);
+    }
+    if (sets.length > 0) {
+      db.prepare(`UPDATE suppliers SET ${sets.join(', ')} WHERE id = ? AND tenant_id = ?`).run(
+        ...(vals as never[]),
         supplier.id,
         tenantId,
       );
@@ -290,15 +286,28 @@ suppliersRouter.get('/:id/statement', (req: AuthedRequest, res) => {
   const functional = getFunctionalCurrency(db, tenantId);
   const advRows = db
     .prepare(
-      `SELECT amount, currency, applied_amount FROM supplier_payments
+      `SELECT amount, currency, applied_amount, payment_date FROM supplier_payments
        WHERE tenant_id = ? AND supplier_id = ? AND kind = 'advance'`,
     )
-    .all(tenantId, supplier.id) as { amount: string; currency: string; applied_amount: string }[];
+    .all(tenantId, supplier.id) as {
+    amount: string;
+    currency: string;
+    applied_amount: string;
+    payment_date: string;
+  }[];
   let advancesTotal: Dec = '0';
   let advancesApplied: Dec = '0';
   for (const a of advRows) {
-    // applied_amount is functional; advance totals display in the functional currency
-    if (a.currency === functional) advancesTotal = decAdd(advancesTotal, a.amount);
+    // applied_amount is stored functional, so both sides of the balance must be
+    // functional: convert foreign advances at the rate in effect on their payment
+    // date (the same rate used when the advance was posted). Skipping them here
+    // made `total` understate while `applied` still counted → negative balances.
+    const amountFunc: Dec =
+      a.currency === functional
+        ? a.amount
+        : // lookupFx only returns null for the functional currency, handled above
+          decMul(a.amount, lookupFx(db, tenantId, a.currency, a.payment_date) as Dec);
+    advancesTotal = decAdd(advancesTotal, amountFunc);
     advancesApplied = decAdd(advancesApplied, a.applied_amount);
   }
 

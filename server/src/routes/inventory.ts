@@ -157,16 +157,17 @@ inventoryRouter.patch('/categories/:id', (req: AuthedRequest, res) => {
       return;
     }
     const { name, specSchema, active } = req.body ?? {};
+    // validate everything first, then apply once (a later 400 must not leave
+    // earlier fields changed)
+    const sets: string[] = [];
+    const vals: unknown[] = [];
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim() || name.length > 80) {
         res.status(400).json({ error: 'invalid_name' });
         return;
       }
-      db.prepare('UPDATE product_categories SET name = ? WHERE id = ? AND tenant_id = ?').run(
-        name.trim(),
-        id,
-        tenantId,
-      );
+      sets.push('name = ?');
+      vals.push(name.trim());
     }
     if (specSchema !== undefined) {
       const parsed = validateSpecSchemaInput(specSchema);
@@ -174,19 +175,20 @@ inventoryRouter.patch('/categories/:id', (req: AuthedRequest, res) => {
         res.status(400).json({ error: 'invalid_spec_schema' });
         return;
       }
-      db.prepare('UPDATE product_categories SET spec_schema = ? WHERE id = ? AND tenant_id = ?').run(
-        JSON.stringify(parsed),
-        id,
-        tenantId,
-      );
+      sets.push('spec_schema = ?');
+      vals.push(JSON.stringify(parsed));
     }
     if (active !== undefined) {
       if (typeof active !== 'boolean') {
         res.status(400).json({ error: 'invalid_active' });
         return;
       }
-      db.prepare('UPDATE product_categories SET active = ? WHERE id = ? AND tenant_id = ?').run(
-        active ? 1 : 0,
+      sets.push('active = ?');
+      vals.push(active ? 1 : 0);
+    }
+    if (sets.length > 0) {
+      db.prepare(`UPDATE product_categories SET ${sets.join(', ')} WHERE id = ? AND tenant_id = ?`).run(
+        ...(vals as never[]),
         id,
         tenantId,
       );
@@ -868,6 +870,10 @@ inventoryRouter.patch('/warehouses/:id', (req: AuthedRequest, res) => {
       return;
     }
     const { name, active, isDefault } = req.body ?? {};
+    // validate the whole payload first, then apply atomically — a later 400
+    // must not leave earlier fields changed
+    const sets: string[] = [];
+    const vals: unknown[] = [];
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim() || name.length > 120) {
         res.status(400).json({ error: 'invalid_name' });
@@ -880,7 +886,8 @@ inventoryRouter.patch('/warehouses/:id', (req: AuthedRequest, res) => {
         res.status(409).json({ error: 'name_taken' });
         return;
       }
-      db.prepare('UPDATE warehouses SET name = ? WHERE id = ? AND tenant_id = ?').run(name.trim(), id, tenantId);
+      sets.push('name = ?');
+      vals.push(name.trim());
     }
     if (active !== undefined) {
       if (typeof active !== 'boolean') {
@@ -896,16 +903,22 @@ inventoryRouter.patch('/warehouses/:id', (req: AuthedRequest, res) => {
           return;
         }
       }
-      db.prepare('UPDATE warehouses SET active = ? WHERE id = ? AND tenant_id = ?').run(
-        active ? 1 : 0,
-        id,
-        tenantId,
-      );
+      sets.push('active = ?');
+      vals.push(active ? 1 : 0);
     }
-    if (isDefault === true) {
+    if (sets.length > 0 || isDefault === true) {
       withTransaction((c) => {
-        c.prepare('UPDATE warehouses SET is_default = 0 WHERE tenant_id = ?').run(tenantId);
-        c.prepare('UPDATE warehouses SET is_default = 1 WHERE id = ? AND tenant_id = ?').run(id, tenantId);
+        if (sets.length > 0) {
+          c.prepare(`UPDATE warehouses SET ${sets.join(', ')} WHERE id = ? AND tenant_id = ?`).run(
+            ...(vals as never[]),
+            id,
+            tenantId,
+          );
+        }
+        if (isDefault === true) {
+          c.prepare('UPDATE warehouses SET is_default = 0 WHERE tenant_id = ?').run(tenantId);
+          c.prepare('UPDATE warehouses SET is_default = 1 WHERE id = ? AND tenant_id = ?').run(id, tenantId);
+        }
       });
     }
     res.json({ id });

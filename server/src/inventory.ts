@@ -378,9 +378,12 @@ export function issueStock(c: Db, tenantId: number, key: StockKey, qty: number, 
     if (input.serials.length !== qty) throw new AccountingError('serial_qty_mismatch', 400);
     value = serialIssueValue(c, tenantId, key, input.serials);
     consumeLayers(c, tenantId, key, qty); // keep the cost basis coherent
-  } else {
+  } else if (method !== null) {
     value = consumeLayers(c, tenantId, key, qty); // fifo / specific fallback
   }
+  // custody/consignment (method === null) carries no cost layers: it leaves at
+  // value 0 — never routed through consumeLayers, which would409 on the
+  // layer-less non-owned bucket even though quantity is available.
   if (key.ownership !== 'owned') value = '0';
 
   const nextAvg = method === 'wavg' ? existing?.avg_cost ?? '0' : existing?.avg_cost ?? '0';

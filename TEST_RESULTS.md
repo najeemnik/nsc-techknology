@@ -1,5 +1,33 @@
 # TEST_RESULTS — NiK Smart Count
 
+**Phase 4 requirements audit (2026-12-19) — brief re-read vs code:3 verified defects,
+each fixed then retested; suite now `npm test` — **127/127 PASSED** (inventory 11→13,
+purchases 12→14).** Typecheck 0, `vite build` OK, `npm audit --omit=dev` 0 vulnerabilities.
+1. **Foreign-currency advances vanished from the supplier statement (accounting error,
+   live-confirmed):** `advances.total` summed only functional-currency advances while
+   `applied` counted every advance's functional applied share — a100 USD advance applied
+   against AFN invoices returned `total5000 / applied10700 / balance -5700`. Fixed:
+   convert each advance at its payment-date FX rate (the same rate used when it was
+   posted); the live statement now reports `total12000 / applied10700 / balance1300`.
+2. **Custody/consignment stock could never leave (broken feature, live-confirmed):**
+   non-owned receipts create no cost layers, but `issueStock` routed them into
+   `consumeLayers`, so every custody return adjustment and custody transfer-out failed
+   with409 `insufficient_stock` despite sufficient quantity. Fixed: non-owned issues
+   skip layer consumption and leave at value0 (never touching account1200); live retest
+   — return -2 →201 (`entryId: null`), transfer →201 `movementIds [16,17]`.
+3. **PATCH partial application (API integrity, live-confirmed):** suppliers/categories/
+   warehouses PATCH applied earlier valid fields before a later field failed validation
+   (a `{name, paymentTermsDays:-1}` payload returned400 but had already renamed the
+   supplier). Fixed: validate the entire payload first, then apply once (warehouses in
+   one transaction with the default-warehouse flip); live retest —400 with the name
+   untouched.
+
+Regression tests added: `inventory.test.ts` → `tracks custody stock separately: receive,
+return and transfer with zero GL value` and `does not apply PATCH fields when a later
+field in the same payload is invalid` (categories + warehouses); `purchases.test.ts` →
+`converts foreign-currency advances to functional in the statement (never negative)` and
+`does not apply supplier PATCH fields when a later field is invalid`.
+
 **Phase 4 run:** 2026-12-19 · `npm test` — **123/123 PASSED**
 (26 foundation + 30 Office 4 + 32 accounting + **11 inventory** + **12 purchases** +
 12 client i18n/RTL). Typecheck (server+client) PASSED, `vite build` PASSED,

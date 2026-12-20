@@ -466,6 +466,90 @@ describe('supplier balances, advances and statements', () => {
     expect(again.body.error).toBe('no_open_purchases');
   });
 
+  it('converts foreign-currency advances to functional in the statement (never negative)', async () => {
+    const owner = await ownerCookie();
+    const productId = await createProduct(owner);
+    const supplierId = await createSupplier(owner, 'FX Advance Supplier');
+
+    // a USD register + the rate in effect on the payment date
+    const reg = await request(app)
+      .post('/api/accounting/registers')
+      .set('Cookie', owner)
+      .send({ kind: 'cash', name: 'USD Cash FX-Adv', currency: 'USD' });
+    expect(reg.status).toBe(201);
+    const rate = await request(app)
+      .post('/api/accounting/fx-rates')
+      .set('Cookie', owner)
+      .send({ currency: 'USD', date: '2026-11-01', rate: '70' });
+    expect(rate.status).toBe(201);
+
+    //100 USD advance =7000 AFN functional at the payment-date rate
+    const adv = await request(app)
+      .post(`/api/suppliers/${supplierId}/payments`)
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-01',
+        amount: '100',
+        currency: 'USD',
+        kind: 'advance',
+        registerId: reg.body.id as number,
+      });
+    expect(adv.status).toBe(201);
+
+    const stmt = await request(app).get(`/api/suppliers/${supplierId}/statement`).set('Cookie', owner);
+    expect(stmt.body.advances.total).toBe('7000'); // converted, not dropped
+    expect(stmt.body.advances.applied).toBe('0');
+    expect(stmt.body.advances.balance).toBe('7000');
+
+    // a credit purchase, then apply part of the advance against it
+    const purchase = await request(app)
+      .post('/api/purchases')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-02',
+        supplierId,
+        currency: 'AFN',
+        payment: { mode: 'credit' },
+        lines: [{ productId, quantity: 1, unitCost: '1500' }],
+      });
+    expect(purchase.status).toBe(201);
+
+    const apply = await request(app)
+      .post(`/api/suppliers/${supplierId}/advances/${adv.body.paymentId as number}/apply`)
+      .set('Cookie', owner)
+      .send({});
+    expect(apply.status).toBe(201);
+    expect(apply.body.appliedFunc).toBe('1500');
+
+    const after = await request(app).get(`/api/suppliers/${supplierId}/statement`).set('Cookie', owner);
+    expect(after.body.advances.total).toBe('7000');
+    expect(after.body.advances.applied).toBe('1500');
+    expect(after.body.advances.balance).toBe('5500'); // converted total − applied, never negative
+    expect(after.body.accountsPayable.total).toBe('0');
+  });
+
+  it('does not apply supplier PATCH fields when a later field is invalid', async () => {
+    const owner = await ownerCookie();
+    const created = await request(app)
+      .post('/api/suppliers')
+      .set('Cookie', owner)
+      .send({ code: 'SUP-ATOMIC', name: 'Atomic Supplier' });
+    expect(created.status).toBe(201);
+
+    const bad = await request(app)
+      .patch(`/api/suppliers/${created.body.id as number}`)
+      .set('Cookie', owner)
+      .send({ name: 'Renamed Supplier', paymentTermsDays: -1 });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('invalid_terms');
+
+    const list = await request(app).get('/api/suppliers').set('Cookie', owner);
+    const found = (list.body.suppliers as { id: number; name: string }[]).find(
+      (s) => s.id === created.body.id,
+    );
+    expect(found?.name).toBe('Atomic Supplier'); // rejected payload changed nothing
+  });
+
   it('keeps supplier price history for purchased products', async () => {
     const owner = await ownerCookie();
     const productId = await createProduct(owner);

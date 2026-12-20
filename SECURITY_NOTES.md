@@ -156,6 +156,10 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   `po_created`, `po_received`, `transfer`, `adjustment`, `count_created`, `count_posted` —
   each with tenant, user, IP and details. Warehouse/brand/model edits, product updates and
   reservation changes are **not** yet audited (follow-up below).
+- **PATCH atomicity (audit fix):** suppliers/categories/warehouses PATCH validate the
+  entire payload (types, whitelists, duplicate names) before writing anything — a later
+  field's 400 can no longer leave earlier fields silently updated (live-verified broken,
+  then fixed; regression tests cover suppliers, categories and warehouses).
 - **No invented tax rates or certification claims** — Phase 4 computes no tax; the
   `taxEnabled=false` / `taxRate=0` defaults are unchanged.
 
