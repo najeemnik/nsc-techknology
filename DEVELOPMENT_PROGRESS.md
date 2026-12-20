@@ -327,3 +327,29 @@ Await Phase 6 instructions.
       stock_movements CHECK missing the two Phase 6 movement kinds (008).
 - [x] **Tests (5 new files, 34 tests):** customers 7, payroll 7, warranty 6, repairs 6,
       pcbuilder 8. Full suite **209/209** (14 files), typecheck 0.
+
+## Phase 6 requirements audit (2026-12-19) — completed
+
+- [x] Audited the shipped Phase 6 code against every original requirement bullet
+      (customer/supplier/payroll/warranty/repairs/pc-builder + the ten required test
+      areas), not the completion report.
+- [x] **Missing requirement fixed — employee profile updates:** profiles, roles,
+      permissions, salary amounts and commission rates were write-once (create + list
+      only). Added `updateEmployee` in `payroll.ts` (validation mirrors create:
+      code/name ≤ limits, `employee_exists` 409 excluding self, `commissionRate ≤ 1`,
+      valid amounts, permissions array, active flag) and `PATCH /api/employees/:id`
+      with audit `employees.employee_updated`; inactive employees remain editable
+      (reactivation path).
+- [x] **Incomplete functionality fixed — supplier warranty claims view:**
+      `GET /api/warranties/suppliers/:id/claims` returned only warranty cards, no
+      claims. It now also returns a `claims` array (claim rows joined to the
+      supplier's warranties: serial, product, issue, resolution, supplierClaimed,
+      status, notes).
+- [x] Verified present and correct (no change): customer statement/installments/
+      history/prices/credit-limit enforcement; supplier purchases+payments history,
+      statement due-items, price-compare; salary accrual→settlement journals, advances,
+      performance commissions; warranty auto-registration on both `postSale` and
+      suspended-sale completion; repair workflow + LIST redaction; all ten PC Builder
+      slots, compatibility rules and convert-to-sale; staff 403 on all four routers.
+- [x] Full suite **210/210** (14 files; +1 payroll profile-update test, supplier-claims
+      assertions extended), typecheck 0.

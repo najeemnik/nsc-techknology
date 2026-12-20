@@ -229,12 +229,32 @@ describe('warranty registration and history', () => {
     expect(dup.status).toBe(409);
     expect(dup.body.error).toBe('warranty_exists');
 
-    // supplier view endpoint
+    // a claim filed against this supplier's coverage card is surfaced by the supplier view
+    const supCard = (supCards.body.warranties as Record<string, unknown>[]).find(
+      (w) => w.serial === 'MF-1',
+    )!;
+    const claim = await request(app)
+      .post(`/api/warranties/${supCard.id}/claims`)
+      .set('Cookie', owner)
+      .send({ date: '2026-12-05', issue: 'DOA on arrival', resolution: 'repair' });
+    expect(claim.status).toBe(201);
+
+    // supplier view endpoint returns coverage AND the claims themselves
     const supClaims = await request(app)
       .get(`/api/warranties/suppliers/${sup.body.id}/claims`)
       .set('Cookie', owner);
     expect(supClaims.status).toBe(200);
     expect(supClaims.body.warranties).toHaveLength(2);
+    expect(supClaims.body.claims).toHaveLength(1);
+    expect(supClaims.body.claims[0]).toMatchObject({
+      serial: 'MF-1',
+      productName: 'Mfr Product',
+      issue: 'DOA on arrival',
+      resolution: 'repair',
+      supplierClaimed: true,
+      status: 'closed',
+    });
+    expect(supClaims.body.claims[0]).toHaveProperty('claimNo');
   });
 
   it('files a claim against a warranty card and bumps the claim count', async () => {

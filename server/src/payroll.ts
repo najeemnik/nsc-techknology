@@ -136,6 +136,85 @@ export function listEmployees(db: Db, tenantId: number): Record<string, unknown>
   return rows.map(serializeEmployee);
 }
 
+export interface EmployeePatch {
+  tenantId: number;
+  employeeId: number;
+  code?: string;
+  name?: string;
+  phone?: string | null;
+  email?: string | null;
+  jobTitle?: string | null;
+  role?: string;
+  permissions?: string[];
+  userId?: number | null;
+  baseSalary?: string;
+  currency?: string;
+  commissionRate?: string;
+  active?: boolean;
+}
+
+/** Correct an employee profile: identity, role/permissions, compensation, active flag. */
+export function updateEmployee(db: Db, input: EmployeePatch): { employeeId: number } {
+  const row = db
+    .prepare('SELECT * FROM employees WHERE id = ? AND tenant_id = ?')
+    .get(input.employeeId, input.tenantId) as ({ id: number } & Record<string, unknown>) | undefined;
+  if (!row) throw new AccountingError('employee_not_found', 404);
+
+  const sets: string[] = [];
+  const vals: (string | number | null)[] = [];
+  const push = (col: string, v: string | number | null) => {
+    sets.push(`${col} = ?`);
+    vals.push(v);
+  };
+
+  if (input.code !== undefined) {
+    const code = input.code.trim();
+    if (!code || code.length > 40) throw new AccountingError('invalid_code');
+    push('code', code);
+  }
+  if (input.name !== undefined) {
+    const name = input.name.trim();
+    if (!name || name.length > 120) throw new AccountingError('invalid_name');
+    push('name', name);
+  }
+  if (input.phone !== undefined) push('phone', input.phone);
+  if (input.email !== undefined) push('email', input.email);
+  if (input.jobTitle !== undefined) push('job_title', input.jobTitle);
+  if (input.role !== undefined) push('role', input.role);
+  if (input.permissions !== undefined) {
+    if (!Array.isArray(input.permissions)) throw new AccountingError('invalid_permissions');
+    push('permissions', JSON.stringify(input.permissions.map(String)));
+  }
+  if (input.userId !== undefined) push('user_id', input.userId);
+  if (input.baseSalary !== undefined) push('base_salary', validAmount(input.baseSalary, 'amount'));
+  if (input.currency !== undefined) push('currency', input.currency);
+  if (input.commissionRate !== undefined) {
+    const rate = validAmount(input.commissionRate, 'amount');
+    if (decCmp(rate, '1') > 0) throw new AccountingError('invalid_rate');
+    push('commission_rate', rate);
+  }
+  if (input.active !== undefined) push('active', input.active ? 1 : 0);
+
+  if (sets.length === 0) return { employeeId: input.employeeId };
+
+  // code/name uniqueness across the tenant, excluding this row
+  const codeNow = (input.code !== undefined ? input.code.trim() : (row.code as string));
+  const nameNow = (input.name !== undefined ? input.name.trim() : (row.name as string));
+  const dup = db
+    .prepare(
+      `SELECT id FROM employees WHERE tenant_id = ? AND (code = ? OR name = ?) AND id <> ?`,
+    )
+    .get(input.tenantId, codeNow, nameNow, input.employeeId) as { id: number } | undefined;
+  if (dup) throw new AccountingError('employee_exists', 409);
+
+  db.prepare(`UPDATE employees SET ${sets.join(', ')} WHERE id = ? AND tenant_id = ?`).run(
+    ...vals,
+    input.employeeId,
+    input.tenantId,
+  );
+  return { employeeId: input.employeeId };
+}
+
 function serializeEmployee(r: Record<string, unknown>): Record<string, unknown> {
   let perms: unknown = [];
   try {

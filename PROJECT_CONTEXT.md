@@ -243,4 +243,6 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   Tests: 5 new files / 34 tests → full suite **209/209**, typecheck 0.
   Defects fixed en route: sales default-price `''` fall-through, salary history SQL
   ambiguity, missing due-path accrual, movement-kind CHECK (008).
+  Audit pass: added `PATCH /api/employees/:id` (profiles were write-once) and made
+  `/api/warranties/suppliers/:id/claims` return actual claims; suite 210/210.
   Next: Phase 7 — UI/forms/visual verification against these APIs.

@@ -353,3 +353,12 @@ balanced legs `[1200 Dr200, 5100 Dr200, 4100 Cr300, 2170 Cr200, 1010 Dr300, 1200
 | PC Builder lifecycle & idempotency | **pass** — status filter, cancel terminal, approve/cancel on cancelled → 409, repeated client_ref returns same build |
 | Defects fixed this phase | default-price `''` fall-through (sales), salary history ambiguous `tenant_id`, missing due-path accrual journal, stock_movements CHECK (008) |
 | **Full suite** | **209/209** — foundation 26, office4 30, accounting 32, inventory 13, purchases 14, sales 23, returns 13, trading 12, customers 7, payroll 7, warranty 6, repairs 6, pcbuilder 8, i18n 12; typecheck 0 |
+
+## Phase 6 audit (2026-12-19)
+
+| Check | Result |
+|---|---|
+| Employee profile update (NEW) | PATCH updates role/permissions/baseSalary/commissionRate/phone/jobTitle, deactivate→reactivate, duplicate name → 409 `employee_exists`, rate `2` → 400 `invalid_rate`, unknown id → 404, staff → 403 |
+| Supplier warranty claims view (NEW) | `GET /api/warranties/suppliers/:id/claims` now returns `claims` alongside `warranties`: serial, product, issue, resolution, `supplierClaimed: true`, status |
+| Requirement sweep | all Phase 6 bullets re-verified against code (customers, suppliers, payroll, warranty, repairs, pc-builder); no other gaps found |
+| Full suite after audit | **210/210** — foundation 26, office4 30, accounting 32, inventory 13, purchases 14, sales 23, returns 13, trading 12, customers 7, payroll 8, warranty 6, repairs 6, pcbuilder 8, i18n 12; typecheck 0 |

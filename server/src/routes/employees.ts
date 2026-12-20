@@ -10,6 +10,7 @@ import {
   employeePerformance,
   grantAdvance,
   listEmployees,
+  updateEmployee,
   outstandingPayroll,
   paySalaryDue,
   recordSalary,
@@ -75,6 +76,45 @@ employeesRouter.post('/', (req: AuthedRequest, res) => {
       details: { code: result.code },
     });
     res.status(201).json(result);
+  } catch (e) {
+    if (fail(res, e)) return;
+    throw e;
+  }
+});
+
+employeesRouter.patch('/:id', (req: AuthedRequest, res) => {
+  try {
+    const db = getDb();
+    const tenantId = tenantOf(req);
+    const b = req.body ?? {};
+    const result = updateEmployee(db, {
+      tenantId,
+      employeeId: Number(req.params.id),
+      code: b.code !== undefined ? String(b.code) : undefined,
+      name: b.name !== undefined ? String(b.name) : undefined,
+      phone: b.phone !== undefined ? (b.phone !== null ? String(b.phone) : null) : undefined,
+      email: b.email !== undefined ? (b.email !== null ? String(b.email) : null) : undefined,
+      jobTitle: b.jobTitle !== undefined ? (b.jobTitle !== null ? String(b.jobTitle) : null) : undefined,
+      role: b.role !== undefined ? String(b.role) : undefined,
+      permissions: Array.isArray(b.permissions) ? b.permissions.map(String) : undefined,
+      userId: b.userId !== undefined ? (b.userId !== null ? Number(b.userId) : null) : undefined,
+      baseSalary: b.baseSalary !== undefined && b.baseSalary !== '' ? String(b.baseSalary) : undefined,
+      currency: b.currency !== undefined ? String(b.currency) : undefined,
+      commissionRate:
+        b.commissionRate !== undefined && b.commissionRate !== '' ? String(b.commissionRate) : undefined,
+      active: typeof b.active === 'boolean' ? b.active : undefined,
+    });
+    audit(db, {
+      tenantId,
+      userId: req.auth!.id,
+      action: 'employees.employee_updated',
+      entity: 'employee',
+      entityId: result.employeeId,
+      ip: clientIp(req),
+      details: { fields: Object.keys(b) },
+    });
+    const employee = listEmployees(db, tenantId).find((e) => e.id === result.employeeId);
+    res.json({ employeeId: result.employeeId, employee });
   } catch (e) {
     if (fail(res, e)) return;
     throw e;

@@ -126,6 +126,78 @@ describe('employees, roles and permissions', () => {
     expect((await request(app).post('/api/employees/salary').set('Cookie', staff).send({})).status).toBe(403);
     expect((await request(app).get('/api/employees/advances').set('Cookie', staff)).status).toBe(403);
     expect((await request(app).post('/api/employees/advances').set('Cookie', staff).send({})).status).toBe(403);
+    expect((await request(app).patch('/api/employees/1').set('Cookie', staff).send({})).status).toBe(403);
+  });
+
+  it('updates an employee profile: role, permissions, compensation and active flag', async () => {
+    const owner = await ownerCookie();
+    const id = await createEmployee(owner, {
+      jobTitle: 'Technician',
+      role: 'technician',
+      baseSalary: '2000',
+      commissionRate: '0.05',
+      phone: '555111',
+    });
+
+    const patch = await request(app)
+      .patch(`/api/employees/${id}`)
+      .set('Cookie', owner)
+      .send({
+        role: 'senior_technician',
+        permissions: ['repairs', 'inventory'],
+        baseSalary: '2600',
+        commissionRate: '0.08',
+        phone: '555222',
+        jobTitle: 'Senior Technician',
+      });
+    expect(patch.status).toBe(200);
+    expect(patch.body.employee).toMatchObject({
+      id,
+      role: 'senior_technician',
+      permissions: ['repairs', 'inventory'],
+      baseSalary: '2600',
+      commissionRate: '0.08',
+      phone: '555222',
+      jobTitle: 'Senior Technician',
+      active: true,
+    });
+
+    // deactivate and reactivate
+    const off = await request(app)
+      .patch(`/api/employees/${id}`)
+      .set('Cookie', owner)
+      .send({ active: false });
+    expect(off.body.employee.active).toBe(false);
+    const on = await request(app)
+      .patch(`/api/employees/${id}`)
+      .set('Cookie', owner)
+      .send({ active: true });
+    expect(on.body.employee.active).toBe(true);
+
+    // duplicate name on update is refused
+    const other = await createEmployee(owner, {});
+    const list = await request(app).get('/api/employees').set('Cookie', owner);
+    const first = (list.body.employees as { id: number; name: string }[]).find((e) => e.id === id)!;
+    const dup = await request(app)
+      .patch(`/api/employees/${other}`)
+      .set('Cookie', owner)
+      .send({ name: first.name });
+    expect(dup.status).toBe(409);
+    expect(dup.body.error).toBe('employee_exists');
+
+    // validation: commission rate above 100% and unknown employee
+    const badRate = await request(app)
+      .patch(`/api/employees/${id}`)
+      .set('Cookie', owner)
+      .send({ commissionRate: '2' });
+    expect(badRate.status).toBe(400);
+    expect(badRate.body.error).toBe('invalid_rate');
+    const missing = await request(app)
+      .patch('/api/employees/999999')
+      .set('Cookie', owner)
+      .send({ role: 'x' });
+    expect(missing.status).toBe(404);
+    expect(missing.body.error).toBe('employee_not_found');
   });
 });
 

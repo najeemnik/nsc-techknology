@@ -143,5 +143,30 @@ warrantyRouter.get('/suppliers/:supplierId/claims', (req: AuthedRequest, res) =>
   const tenantId = tenantOf(req);
   const supplierId = Number(req.params.supplierId);
   const warranties = listWarranties(db, tenantId, { supplierId });
-  res.json({ warranties });
+  // every claim filed against this supplier's warranty coverage
+  const rows = db
+    .prepare(
+      `SELECT cl.*, w.serial, p.name AS product_name
+         FROM warranty_claims cl
+         JOIN warranties w ON w.id = cl.warranty_id
+         LEFT JOIN products p ON p.id = w.product_id
+        WHERE cl.tenant_id = ? AND w.supplier_id = ?
+        ORDER BY cl.date DESC, cl.id DESC LIMIT 200`,
+    )
+    .all(tenantId, supplierId) as unknown as Record<string, unknown>[];
+  const claims = rows.map((cl) => ({
+    id: Number(cl.id),
+    claimNo: Number(cl.claim_no),
+    warrantyId: Number(cl.warranty_id),
+    serial: cl.serial as string,
+    productName: (cl.product_name as string | null) ?? null,
+    date: cl.date as string,
+    issue: cl.issue as string,
+    resolution: cl.resolution as string,
+    replacementSerial: (cl.replacement_serial as string | null) ?? null,
+    supplierClaimed: cl.supplier_claimed === 1,
+    status: cl.status as string,
+    notes: (cl.notes as string | null) ?? null,
+  }));
+  res.json({ warranties, claims });
 });
