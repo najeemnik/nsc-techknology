@@ -6,6 +6,7 @@ import { requireModule } from '../modules.js';
 import { AccountingError, ensureAccountingDefaults } from '../accounting.js';
 import { applyCustomerAdvance, postCustomerPayment } from '../sales.js';
 import { openItems } from '../statements.js';
+import { decAdd, decSub, type Dec } from '../decimal.js';
 
 export const customersRouter = Router();
 customersRouter.use(requireAuth, requireRole('owner', 'manager', 'staff'), requireModule('customers'));
@@ -279,10 +280,10 @@ customersRouter.get('/:id/statement', (req: AuthedRequest, res) => {
          AND jl.party_type = 'customer' AND jl.party_id = ?`,
     )
     .all(tenantId, customer.id) as unknown as { side: string; amount_func: string }[];
-  let advanceBalance = 0;
+  let advanceBalance: Dec = '0';
   for (const r of advRows) {
-    const v = Number(r.amount_func);
-    advanceBalance += r.side === 'credit' ? v : -v;
+    advanceBalance =
+      r.side === 'credit' ? decAdd(advanceBalance, r.amount_func) : decSub(advanceBalance, r.amount_func);
   }
   const advances = db
     .prepare(
@@ -307,7 +308,7 @@ customersRouter.get('/:id/statement', (req: AuthedRequest, res) => {
       currency: a.currency as string,
       applied: a.applied_amount as string,
     })),
-    advanceBalance: String(advanceBalance.toFixed(6)),
+    advanceBalance,
   });
 });
 

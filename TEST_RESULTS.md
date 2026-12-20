@@ -311,3 +311,16 @@ Phase-4 database (journal_lines rebuild preserved posted rows; `party 'shop'` ch
 balanced legs `[1200 Dr200, 5100 Dr200, 4100 Cr300, 2170 Cr200, 1010 Dr300, 1200 Cr200]`
 → summary/statement/POS endpoints respond → serialized trade correctly409
 `serials_required`, re-sale after full issue correctly 409 `insufficient_stock`.
+
+## Phase 5 requirements audit (2026-12-19)
+
+| Check | Result |
+|---|---|
+| Staff POST cost leak (`cogs`/`margin` on create/complete/convert) | **fixed** — `stripSale` deletes `cogs` + `margin`; regression asserted in `staff can sell but never sees cost or profit` |
+| Dead lines in `GET /api/trading/:id` | **removed** — unused `listQuickTrades` result + `void result` |
+| Statement `advanceBalance` float sum | **fixed** — exact `decAdd`/`decSub` reduce over `journal_lines.amount_func` |
+| USD credit sale at FX rate 70 (NEW) | doc-currency AR/revenue `20 USD` with `amountFunc 1400`, AFN COGS `200`, functional dr = cr, statement open item `1400.000000` |
+| Split payments across two registers (NEW) | `120 + 180` exact, both register balances move, journal balanced |
+| Tendered 500 / total 300 (NEW) | change `200`, register +300 only, cash leg `Dr1010 300` |
+| Suspended draft + trade-in (NEW) | draft posts nothing; complete without trade-in → 400 `trade_in_required`; completion issues stock, receives the trade-in unit, cash +200, journal balanced |
+| Full suite after audit | **175/175** — foundation 26, office4 30, accounting 32, inventory 13, purchases 14, sales 23, returns 13, trading 12, i18n 12; typecheck 0; build OK |

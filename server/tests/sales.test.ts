@@ -510,6 +510,8 @@ describe('idempotency, roles and concurrency', () => {
     expect(sale.status).toBe(201);
     expect(sale.body).not.toHaveProperty('totalCost');
     expect(sale.body).not.toHaveProperty('grossProfit');
+    expect(sale.body).not.toHaveProperty('cogs');
+    expect(sale.body).not.toHaveProperty('margin');
 
     const detail = await request(app).get(`/api/sales/${sale.body.saleId}`).set('Cookie', staff);
     expect(detail.status).toBe(200);
@@ -672,5 +674,165 @@ describe('customer advances and POS helpers', () => {
     ).toBe(true);
     const suspendedList = await request(app).get('/api/sales?status=suspended').set('Cookie', owner);
     expect(suspendedList.body.sales).toHaveLength(0);
+  });
+});
+
+describe('multi-currency, split payments and change', () => {
+  it('USD credit sale converts to functional at the FX rate', async () => {
+    const owner = await ownerCookie();
+    const productId = await createProduct(owner);
+    await quickPurchase(owner, productId, 10, '100');
+    const fx = await request(app)
+      .post('/api/accounting/fx-rates')
+      .set('Cookie', owner)
+      .send({ currency: 'USD', date: '2026-12-07', rate: '70' });
+    expect(fx.status).toBe(201);
+    const customerId = await createCustomer(owner, 'USD Buyer');
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-07',
+        currency: 'USD',
+        paymentMode: 'credit',
+        customerId,
+        lines: [{ productId, quantity: 2, unitPrice: '10' }],
+      });
+    expect(sale.status).toBe(201);
+    expect(sale.body.currency).toBe('USD');
+    expect(sale.body.total).toBe('20');
+    expect(sale.body.due).toBe('20');
+    const entry = await journalEntry(owner, 'sales');
+    expect(entry).toBeTruthy();
+    expect(balanced(entry!)).toBe(true);
+    // 20 USD x 70 = 1400 AFN functional on both AR and revenue
+    expect(
+      entry!.lines.some(
+        (l) => l.accountCode === '1100' && l.side === 'debit' && l.amount === '20' && l.amountFunc === '1400' && l.currency === 'USD',
+      ),
+    ).toBe(true);
+    expect(
+      entry!.lines.some(
+        (l) => l.accountCode === '4100' && l.side === 'credit' && l.amount === '20' && l.amountFunc === '1400' && l.currency === 'USD',
+      ),
+    ).toBe(true);
+    // COGS comes from AFN cost layers (2 x 100) and stays functional
+    expect(entry!.lines.some((l) => l.accountCode === '5100' && l.side === 'debit' && l.amountFunc === '200')).toBe(true);
+    // functional balance across mixed currencies
+    const funcDr = entry!.lines.filter((l) => l.side === 'debit').reduce((a, l) => a + Number(l.amountFunc), 0);
+    const funcCr = entry!.lines.filter((l) => l.side === 'credit').reduce((a, l) => a + Number(l.amountFunc), 0);
+    expect(funcDr).toBe(funcCr);
+    // the customer statement open item is functional-currency exact
+    expect(await arTotal(owner, customerId)).toBe('1400.000000');
+  });
+
+  it('split payments across two registers settle a cash sale exactly', async () => {
+    const owner = await ownerCookie();
+    const productId = await createProduct(owner, { retailPrice: '300' });
+    await quickPurchase(owner, productId, 10, '100');
+    const reg2 = await request(app)
+      .post('/api/accounting/registers')
+      .set('Cookie', owner)
+      .send({ name: 'Second Till', kind: 'cash' });
+    expect(reg2.status).toBe(201);
+    const regs = (
+      (await request(app).get('/api/accounting/registers').set('Cookie', owner)).body.registers as {
+        id: number;
+        name: string;
+      }[]
+    );
+    const mainReg = regs.find((r) => r.name === 'Cash on Hand');
+    const secondReg = regs.find((r) => r.name === 'Second Till');
+    expect(mainReg).toBeTruthy();
+    expect(secondReg).toBeTruthy();
+    const before1 = await registerBalance(owner, 'Cash on Hand');
+    const before2 = await registerBalance(owner, 'Second Till');
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-07',
+        paymentMode: 'cash',
+        lines: [{ productId, quantity: 1, unitPrice: '300' }],
+        payments: [
+          { registerId: mainReg!.id, amount: '120' },
+          { registerId: secondReg!.id, amount: '180' },
+        ],
+      });
+    expect(sale.status).toBe(201);
+    expect(Number(await registerBalance(owner, 'Cash on Hand')) - Number(before1)).toBe(120);
+    expect(Number(await registerBalance(owner, 'Second Till')) - Number(before2)).toBe(180);
+    const entry = await journalEntry(owner, 'sales');
+    expect(entry).toBeTruthy();
+    expect(balanced(entry!)).toBe(true);
+    expect(entry!.lines.some((l) => l.accountCode === '4100' && l.side === 'credit' && l.amount === '300')).toBe(true);
+    expect(entry!.lines.some((l) => l.accountCode === '5100' && l.side === 'debit' && l.amount === '100')).toBe(true);
+  });
+
+  it('overpayment returns change and the register only receives the total', async () => {
+    const owner = await ownerCookie();
+    const productId = await createProduct(owner, { retailPrice: '300' });
+    await quickPurchase(owner, productId, 10, '100');
+    const before = await registerBalance(owner, 'Cash on Hand');
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-07',
+        paymentMode: 'cash',
+        tendered: '500',
+        lines: [{ productId, quantity: 1, unitPrice: '300' }],
+      });
+    expect(sale.status).toBe(201);
+    expect(sale.body.change).toBe('200');
+    expect(Number(await registerBalance(owner, 'Cash on Hand')) - Number(before)).toBe(300);
+    const entry = await journalEntry(owner, 'sales');
+    expect(entry).toBeTruthy();
+    expect(balanced(entry!)).toBe(true);
+    expect(entry!.lines.some((l) => l.accountCode === '1010' && l.side === 'debit' && l.amount === '300')).toBe(true);
+  });
+
+  it('suspended draft with a trade-in completes with stock, cash and journal tied out', async () => {
+    const owner = await ownerCookie();
+    const productId = await createProduct(owner, { retailPrice: '300' });
+    const tradeProductId = await createProduct(owner, { retailPrice: '50' });
+    await quickPurchase(owner, productId, 10, '100');
+    const before = await registerBalance(owner, 'Cash on Hand');
+    const draft = await request(app)
+      .post('/api/sales')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-07',
+        paymentMode: 'cash',
+        suspended: true,
+        lines: [{ productId, quantity: 1, unitPrice: '300' }],
+        tradeIn: { productId: tradeProductId, condition: 'used', value: '100' },
+      });
+    expect(draft.status).toBe(201);
+    expect(draft.body.status).toBe('suspended');
+    expect(await stockQty(owner, productId)).toBe(10); // a draft issues nothing
+    // completing without re-supplying the trade-in is refused
+    const missing = await request(app)
+      .post(`/api/sales/${draft.body.saleId}/complete`)
+      .set('Cookie', owner)
+      .send({});
+    expect(missing.status).toBe(400);
+    expect(missing.body.error).toBe('trade_in_required');
+    const done = await request(app)
+      .post(`/api/sales/${draft.body.saleId}/complete`)
+      .set('Cookie', owner)
+      .send({ tradeIn: { productId: tradeProductId, condition: 'used', value: '100' } });
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('completed');
+    expect(await stockQty(owner, productId)).toBe(9);
+    expect(await stockQty(owner, tradeProductId)).toBe(1);
+    // cash covers 300 - 100 trade-in = 200
+    expect(Number(await registerBalance(owner, 'Cash on Hand')) - Number(before)).toBe(200);
+    const entry = await journalEntry(owner, 'sales');
+    expect(entry).toBeTruthy();
+    expect(balanced(entry!)).toBe(true);
+    expect(entry!.lines.some((l) => l.accountCode === '4100' && l.side === 'credit' && l.amount === '300')).toBe(true);
+    expect(entry!.lines.some((l) => l.accountCode === '1010' && l.side === 'debit' && l.amount === '200')).toBe(true);
+    expect(entry!.lines.some((l) => l.accountCode === '5100' && l.side === 'debit' && l.amount === '100')).toBe(true);
   });
 });

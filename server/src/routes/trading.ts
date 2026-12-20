@@ -278,7 +278,6 @@ tradingRouter.get('/shops/:id/statement', (req: AuthedRequest, res) => {
 tradingRouter.get('/:id', (req: AuthedRequest, res) => {
   const db = getDb();
   const tenantId = tenantOf(req);
-  const result = listQuickTrades(db, tenantId, { limit: 1, offset: 0 });
   const row = db
     .prepare(
       `SELECT qt.*, s.name AS shop_name, p.name AS product_name FROM quick_trades qt
@@ -291,7 +290,6 @@ tradingRouter.get('/:id', (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'trade_not_found' });
     return;
   }
-  void result;
   res.json({
     trade: {
       id: Number(row.id),

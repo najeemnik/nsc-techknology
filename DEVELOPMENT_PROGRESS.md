@@ -240,3 +240,33 @@ Await Phase 6 instructions.
       shops INSERT without nonexistent `notes` column, `p.sku`→`p.code`, no phantom
       `payments` table in sale detail.
 - [x] Docs updated (this file, PROJECT_CONTEXT, TEST_RESULTS, SECURITY_NOTES).
+
+## Phase 5 requirements audit (2026-12-19) — completed
+
+- [x] Re-inspected the actual implementation (`routes/sales.ts`, `sales.ts`,
+      `routes/customers.ts`, `routes/trading.ts`, `statements.ts`, `routes/returns.ts`,
+      `purchases.ts`) against every Phase 5 requirement — not the completion report.
+- [x] **Defect fixed — staff cost leak:** `stripSale` deleted `totalCost`/`grossProfit`/
+      `marginPct` (keys only `GET /api/sales/:id` builds), but `postSale`,
+      `loadSaleResult` (duplicate `client_ref` path) and `completeSuspendedSale` return
+      `cogs` + `margin` → staff-role responses on `POST /api/sales`, `/:id/complete` and
+      `quotations/:id/convert` carried functional purchase cost and margin.
+      `stripSale` now deletes `cogs` + `margin`; the staff test asserts both are absent.
+- [x] **Dead code removed:** `GET /api/trading/:id` executed an unused `listQuickTrades`
+      (`const result` … `void result`) before its own inline row query.
+- [x] **Exactness:** customer-statement `advanceBalance` summed `journal_lines.amount_func`
+      with `Number()` floats → now an exact `decAdd`/`decSub` reduce (response is the
+      exact decimal string).
+- [x] **New tests executed (4):** USD credit sale at FX 70 (document-currency AR/revenue
+      `20 USD`, `amountFunc 1400`, AFN COGS untouched, functional dr = cr proof, statement
+      open item `1400.000000`); split payments across two registers (120 + 180 exact);
+      tendered 500 / total 300 → change `200`, register receives only the total;
+      suspended draft + trade-in completion (400 `trade_in_required` without re-supply,
+      then cash `300 − 100 = 200`, both stock legs, balanced journal).
+- [x] **Verified unchanged (no fix needed):** reservations fulfilled inside the sale
+      transaction; sale returns require `sale_id` (404 without); defective/repairable/
+      supplier-return never enter sellable stock (line-condition guard + restock mapping);
+      open items and advances are exact-decimal; purchase returns cap cumulative quantities
+      per referenced purchase line — `purchaseId` stays optional by design (unreferenced
+      returns are bounded by the physical stock guard).
+- [x] Full suite **175/175** (sales 19 → 23), typecheck 0, build OK.

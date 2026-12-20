@@ -222,3 +222,10 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   `sold` serials, `receiveOwned` passes **total** value to `receiveStock` (per-unit only to
   serial rows), pending guards exclude the current trade row, shop-statement payable is
   credit-positive, commission rows excluded from headline revenue.
+- **Phase 5 audit fixes (2026-12-19):** `stripSale` now strips `cogs` + `margin` (staff
+  POST leak — it previously deleted only GET-detail keys `totalCost`/`grossProfit`);
+  `GET /api/trading/:id` dead `listQuickTrades`/`void result` removed;
+  customer-statement `advanceBalance` is an exact `decAdd`/`decSub` reduce over
+  `journal_lines.amount_func` (no float sums). New executed tests: multi-currency sale at
+  FX (document vs functional legs + statement), split payments across two registers,
+  tendered → change, suspended draft + trade-in completion.

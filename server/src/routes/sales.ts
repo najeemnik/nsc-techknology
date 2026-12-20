@@ -227,6 +227,10 @@ salesRouter.post('/', (req: AuthedRequest, res) => {
 
 function stripSale<T extends object>(o: T): T {
   const clone = { ...(o as Record<string, unknown>) };
+  // postSale/loadSaleResult/completeSuspendedSale return cogs + margin (functional);
+  // totalCost/grossProfit/marginPct are the GET-detail keys and stay belt-and-suspenders.
+  delete clone.cogs;
+  delete clone.margin;
   delete clone.totalCost;
   delete clone.grossProfit;
   delete clone.marginPct;

@@ -209,3 +209,13 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   sale created/completed/deleted, quotation created/converted, sales & purchase
   return created, shop created, quick trade created (see `audit_log` actions
   `sales.*`, `returns.*`, `trading.*`).
+
+- **Phase 5 audit (2026-12-19) — cost leak closed:** `stripSale` was deleting
+  `totalCost`/`grossProfit`/`marginPct` — keys that only `GET /api/sales/:id` produces —
+  while `postSale`, `loadSaleResult` (duplicate `client_ref` path) and
+  `completeSuspendedSale` return `cogs` + `margin`. Staff-role `POST /api/sales`,
+  `POST /api/sales/:id/complete` and quotation-convert responses therefore carried
+  functional purchase cost and margin. `stripSale` now deletes `cogs` and `margin`, and
+  the staff test asserts both are absent; the GET-detail guard (per-line `cogs`,
+  sale-level `totalCost`) was verified unchanged. The customer-statement
+  `advanceBalance` float sum was replaced with an exact `decAdd`/`decSub` reduce.
