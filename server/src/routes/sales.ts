@@ -4,6 +4,8 @@ import { audit } from '../audit.js';
 import { clientIp, requireAuth, requireRole, type AuthedRequest } from '../middleware.js';
 import { requireModule } from '../modules.js';
 import { AccountingError, ensureAccountingDefaults } from '../accounting.js';
+import { effectiveModule } from '../modules.js';
+import { buildForSale, detectLocale, ensureDocument } from '../invoices.js';
 import { ensureInventoryDefaults } from '../inventory.js';
 import {
   applyCustomerAdvance,
@@ -214,7 +216,38 @@ function parseBodyToSaleInput(req: AuthedRequest): SaleInput {
   };
 }
 
-salesRouter.post('/', (req: AuthedRequest, res) => {
+/**
+ * Phase 7: every completed sale gets its invoice PDF persisted (idempotent).
+ * Generation never fails the sale — errors are logged and the API response
+ * stays unchanged.
+ */
+async function generateSaleInvoice(
+  db: ReturnType<typeof getDb>,
+  tenantId: number,
+  saleId: number,
+  userId: number,
+): Promise<void> {
+  try {
+    const row = db
+      .prepare('SELECT status FROM sales WHERE id = ? AND tenant_id = ?')
+      .get(saleId, tenantId) as { status: string } | undefined;
+    if (!row || row.status !== 'completed') return;
+    const eff = effectiveModule(db, tenantId, 'owner', userId, 'invoices_pdf');
+    if (!eff || eff.reason === 'unavailable' || !eff.allowed) return;
+    await ensureDocument(
+      db,
+      tenantId,
+      'sales_invoice',
+      String(saleId),
+      () => buildForSale(db, tenantId, saleId, detectLocale(db, tenantId)),
+      { userId },
+    );
+  } catch (e) {
+    console.error('invoice_generation_failed', saleId, e);
+  }
+}
+
+salesRouter.post('/', async (req: AuthedRequest, res) => {
   try {
     const db = getDb();
     const tenantId = tenantOf(req);
@@ -232,6 +265,9 @@ salesRouter.post('/', (req: AuthedRequest, res) => {
         ip: clientIp(req),
         details: { saleNo: result.saleNo, paymentMode: input.paymentMode },
       });
+    }
+    if (!result.duplicate) {
+      await generateSaleInvoice(db, tenantId, result.saleId, req.auth!.id);
     }
     const staff = stripForStaff(req);
     res.status(result.duplicate ? 200 : 201).json(staff ? stripSale(result) : result);
@@ -421,7 +457,7 @@ salesRouter.get('/quotations/:id', (req: AuthedRequest, res) => {
   });
 });
 
-salesRouter.post('/quotations/:id/convert', (req: AuthedRequest, res) => {
+salesRouter.post('/quotations/:id/convert', async (req: AuthedRequest, res) => {
   try {
     const db = getDb();
     const tenantId = tenantOf(req);
@@ -452,6 +488,7 @@ salesRouter.post('/quotations/:id/convert', (req: AuthedRequest, res) => {
       ip: clientIp(req),
       details: { saleId: result.saleId },
     });
+    await generateSaleInvoice(db, tenantId, result.saleId, req.auth!.id);
     res.status(201).json(stripForStaff(req) ? stripSale(result) : result);
   } catch (e) {
     if (fail(res, e)) return;
@@ -539,7 +576,7 @@ salesRouter.get('/:id', (req: AuthedRequest, res) => {
 });
 
 /** Convert a suspended sale into a completed sale (stock + journal post now). */
-salesRouter.post('/:id/complete', (req: AuthedRequest, res) => {
+salesRouter.post('/:id/complete', async (req: AuthedRequest, res) => {
   try {
     const db = getDb();
     const tenantId = tenantOf(req);
@@ -560,6 +597,7 @@ salesRouter.post('/:id/complete', (req: AuthedRequest, res) => {
       entityId: Number(req.params.id),
       ip: clientIp(req),
     });
+    await generateSaleInvoice(db, tenantId, result.saleId, req.auth!.id);
     res.json(stripForStaff(req) ? stripSale(result) : result);
   } catch (e) {
     if (fail(res, e)) return;

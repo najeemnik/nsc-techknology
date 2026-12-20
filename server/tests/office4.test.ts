@@ -329,6 +329,8 @@ describe('module control center', () => {
       'employees',
       'warranty_repair',
       'pc_builder',
+      'reports',
+      'invoices_pdf',
     ];
     for (const m of res.body.modules as { code: string; availability: string }[]) {
       if (shipped.includes(m.code)) expect(m.availability).toBe('available');
@@ -458,8 +460,8 @@ describe('module control center', () => {
       return { res, nextCalled };
     };
 
-    // Unavailable module (invoices_pdf ships in a later phase) → 503.
-    const un = run(requireModule('invoices_pdf'));
+    // Unavailable module (notifications ships in a later phase) → 503.
+    const un = run(requireModule('notifications'));
     expect(un.nextCalled).toBe(false);
     expect(un.res.statusCode).toBe(503);
     expect((un.res.body as { error: string }).error).toBe('module_unavailable');
@@ -687,10 +689,10 @@ describe('office 4 dashboard', () => {
     expect(b.businesses.total).toBeGreaterThanOrEqual(1);
     expect(b.users.owners).toBeGreaterThanOrEqual(1);
     expect(b.modules.total).toBeGreaterThanOrEqual(18);
-    // Phases 3–6 enable 14 modules (4 finance + inventory/purchases/suppliers
-    // + sales/returns/trading/customers + employees/warranty_repair/pc_builder);
-    // rest unavailable.
-    expect(b.modules.unavailable).toBe(b.modules.total - 14);
+    // Phases 3–7 enable 16 modules (4 finance + inventory/purchases/suppliers
+    // + sales/returns/trading/customers + employees/warranty_repair/pc_builder
+    // + reports/invoices_pdf); only notifications + pwa_offline stay unavailable.
+    expect(b.modules.unavailable).toBe(b.modules.total - 16);
     expect(b.failedLogins24h).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(b.recentActivities)).toBe(true);
     expect(b.recentActivities.length).toBeGreaterThanOrEqual(1);

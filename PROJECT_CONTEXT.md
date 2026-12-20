@@ -246,3 +246,33 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   Audit pass: added `PATCH /api/employees/:id` (profiles were write-once) and made
   `/api/warranties/suppliers/:id/claims` return actual claims; suite 210/210.
   Next: Phase 7 — UI/forms/visual verification against these APIs.
+
+## Phase 7 — Dashboards, Reports, Invoices & Printing (2026-12-20)
+
+- **Modules**: `reports` + `invoices_pdf` flipped to available in `009` (16/18 shipped;
+  remaining unavailable: `notifications`, `pwa_offline`).
+- **Reconciliation rule**: every financial report derives from `statements.ts` /
+  posted journals (`openItems`, `trialBalance`, `incomeStatement`, `balanceSheet`,
+  `cashFlow`, `valuationReport`) — report totals must equal ledger balances; tests
+  assert GL↔trial-balance, aging↔open items, valuation↔1200, IS↔balance-sheet.
+- **Exact decimals**: no SQLite SUM/REAL over TEXT money — all folds use
+  `decAdd/decSub/decMul`; `profit-by-product`/`best-selling` re-fold rows exactly
+  after grouping; FX-currency sales are excluded from functional revenue with a
+  `meta` note (no ratio rounding drift).
+- **RTL**: do NOT pre-reverse Persian strings — fontkit/pdfkit emit visual order
+  (probe-verified). RTL assertions compare space-stripped extraction and must avoid
+  لا ligatures (lam-alef extracts as a joined form).
+- **Paper sizes**: A4595.28×841.89, A3, A5,80mm=226.77pt wide,58mm=164.41pt wide,
+  custom = mm×72/25.4; MediaBox asserted in tests.
+- **Invoice identity**: unique `(tenant, doc_type, doc_ref)` — one stored document
+  per record; number/date frozen at first generation; `template_snapshot` records the
+  design used; `force` re-render updates bytes + snapshot but keeps the original number.
+- **Sales hook**: completed sales auto-generate invoices (POST /, /:id/complete,
+  quotation convert) — module-gated, idempotent, errors logged never surfaced.
+- **capital_events is never written by the app** — capital/drawings/partner reports
+  read party-tagged journal lines and `source_module IN (capital, distribution, drawings)`.
+- **UI**: OwnerPanel tabs (dashboard/reports/invoices) + inline quick-action forms
+  hitting real APIs; charts are SVG (`charts.tsx`, no chart lib); exports via blob
+  downloads; i18n key parity enforced (120 new keys ×3 locales).
+- **Dev preview**: vite dev (`allowedHosts: true`) proxies `/api` → API on3000;
+  seed credentials `owner@demo.local` / `ChangeMe123!` (and `admin@office4.local`).

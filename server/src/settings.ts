@@ -27,7 +27,7 @@ export interface GeneralSettings {
   invoiceNextNumber: number;
   taxEnabled: boolean;
   taxRate: number;
-  printPreferences: { paperSize: 'A4' | 'Letter'; logoOnPrint: boolean; footerText: string };
+  printPreferences: { paperSize: 'A4' | 'Letter' | 'A3' | 'A5' | '80mm' | '58mm' | 'custom'; logoOnPrint: boolean; footerText: string; autoPrint: boolean };
   securityPolicies: { minPasswordLength: number; lockoutThreshold: number; sessionTtlHours: number };
   notificationPreferences: { enabled: boolean; inApp: boolean; email: boolean };
 }
@@ -57,7 +57,7 @@ export const DEFAULT_GENERAL: GeneralSettings = {
   invoiceNextNumber: 1,
   taxEnabled: false,
   taxRate: 0,
-  printPreferences: { paperSize: 'A4', logoOnPrint: true, footerText: '' },
+  printPreferences: { paperSize: 'A4', logoOnPrint: true, footerText: '', autoPrint: false },
   securityPolicies: { minPasswordLength: 8, lockoutThreshold: 5, sessionTtlHours: 12 },
   notificationPreferences: { enabled: true, inApp: true, email: false },
 };
@@ -217,8 +217,9 @@ export function validateGeneral(input: unknown): GeneralSettings {
     else {
       const clean = { ...DEFAULT_GENERAL.printPreferences };
       if (p.paperSize !== undefined) {
-        if (!['A4', 'Letter'].includes(p.paperSize as string)) f.printPreferences = 'invalid_paper_size';
-        else clean.paperSize = p.paperSize as 'A4' | 'Letter';
+        if (!['A4', 'Letter', 'A3', 'A5', '80mm', '58mm', 'custom'].includes(p.paperSize as string)) {
+          f.printPreferences = 'invalid_paper_size';
+        } else clean.paperSize = p.paperSize as GeneralSettings['printPreferences']['paperSize'];
       }
       if (p.logoOnPrint !== undefined) {
         if (!isBool(p.logoOnPrint)) f.printPreferences = 'invalid_logo_flag';
@@ -227,6 +228,10 @@ export function validateGeneral(input: unknown): GeneralSettings {
       if (p.footerText !== undefined) {
         if (typeof p.footerText !== 'string' || p.footerText.length > 300) f.printPreferences = 'invalid_footer';
         else clean.footerText = p.footerText;
+      }
+      if (p.autoPrint !== undefined) {
+        if (typeof p.autoPrint !== 'boolean') f.printPreferences = 'invalid_auto_print';
+        else clean.autoPrint = p.autoPrint;
       }
       if (!f.printPreferences) out.printPreferences = clean;
     }

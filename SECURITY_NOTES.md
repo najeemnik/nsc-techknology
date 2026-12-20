@@ -245,3 +245,30 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
 - **Audit:** Phase 6 actions recorded — employee create, salary paid, advance granted,
   warranty registered/claimed, repair job created/status changed, build
   created/approved/converted.
+
+## Phase 7 — Invoices, PDF storage & report access (2026-12-20)
+
+- **Module gating**: dashboard/reports/invoices routers sit behind
+  `requireModule('reports' | 'invoices_pdf')` — after migration009 both are
+  `available`; tenants with the module disabled get403, unavailable modules503
+  (office4 middleware test now uses `notifications` as the unavailable example).
+- **Roles**: dashboard & reports are owner/manager only (staff403 — financial
+  totals). Invoice documents: staff may **list/download** (reprint duty) but
+  template CRUD, preview and generate are owner/manager only.
+- **Tenant isolation**: every invoice query is `tenant_id`-scoped; another tenant's
+  document id →404 (tested), no cross-tenant PDF bytes ever leave the DB.
+- **PDF persistence**: original bytes live in `invoice_documents.pdf` (BLOB) with a
+  `template_snapshot` frozen at generation — normal re-generate returns the original
+  document (historical fidelity); only an explicit `force:true` re-renders with the
+  current design. No external file system storage, no predictable static paths.
+- **Input sanitization**: designer config is whitelisted server-side (hex colors only,
+  paper size enum, margin bounds0–60mm, logo data-URL ≤160KB `data:image*` only,
+  string length caps) — invalid values fall back to defaults (tested).
+- **Auto-print**: `printPreferences.autoPrint` is a boolean flag returned to the
+  client; the browser print dialog only opens when the user-enabled setting is on —
+  no forced printing from untrusted input.
+- **Font/vector assets**: RTL rendering embeds Vazirmatn (SIL OFL via npm `vazirmatn`);
+  QR generated in-process (`qrcode`), Code128 via `bwip-js` — no third-party calls at
+  render time; report exports (xlsx/csv/pdf) are produced in-process.
+- **Security headers / CSP** unchanged and verified live through the vite proxy
+  (`X-Frame-Options`, CSP, `nosniff` present on API responses).

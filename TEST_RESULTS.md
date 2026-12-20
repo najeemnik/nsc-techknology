@@ -362,3 +362,49 @@ balanced legs `[1200 Dr200, 5100 Dr200, 4100 Cr300, 2170 Cr200, 1010 Dr300, 1200
 | Supplier warranty claims view (NEW) | `GET /api/warranties/suppliers/:id/claims` now returns `claims` alongside `warranties`: serial, product, issue, resolution, `supplierClaimed: true`, status |
 | Requirement sweep | all Phase 6 bullets re-verified against code (customers, suppliers, payroll, warranty, repairs, pc-builder); no other gaps found |
 | Full suite after audit | **210/210** — foundation 26, office4 30, accounting 32, inventory 13, purchases 14, sales 23, returns 13, trading 12, customers 7, payroll 8, warranty 6, repairs 6, pcbuilder 8, i18n 12; typecheck 0 |
+
+## Phase 7 — Dashboards, Reports, Invoices & Printing (2026-12-20)
+
+**Full suite: `npm test` →232/232 passing across16 files** (typecheck server+client0,
+`vite build` ok).
+
+New files:
+
+- `server/tests/reports.test.ts` (12):
+  - dashboard totals from real records (today sales1600/purchases5000/GP600, payables5000,
+    cash1600, receivables800, inventory3500, overdue=AR, low stock, pending repairs,
+    upcoming rent via future-dated expense);
+  - **ledger reconciliation**: dashboard balances == trial-balance nets (1100/2100/1200);
+    GL closing == trial-balance net for account1100; AR aging total == open items ==
+    dashboard receivables; income-statement net == balance-sheet current result;
+    balance sheet balances (assets == liabilities+equity);
+  - chart series daily buckets exact (sales1600/GP600/purchases5000 on today) + monthly variant;
+  - permissions: staff403, tenant isolation (second tenant all zeros);
+  - sales/purchases/returns/expenses/profit reports with real documents (return via
+    returnable-lines endpoint, expense approve → functional total200, GP600 after return);
+  - inventory valuation3980 / movement / stock aging3980 / best-selling qty3 /
+    slow-moving idle≥90d / profit-by-product revenue2400−cogs1500=900;
+  - capital & partner reports from party-tagged journals (contribution10000);
+  - employee-sales revenue2400; trading/warranty/fx reports respond with real rows;
+  - exports: xlsx (PK zip, content-length>500), csv (title+row values), pdf (%PDF-);
+  - validation: staff403, unknown report404, bad format400, ≥24 report names.
+- `server/tests/invoices.test.ts` (10):
+  - completed sale auto-generates invoice (DB row: number INV-000001, total1600,
+    byteSize, templateSnapshot; PDF bytes == `LENGTH(pdf)`; reprint idempotent —
+    identical bytes; template redesign does NOT touch the original document);
+  - purchase invoice / quotation / credit note (visual-order extraction) / account
+    statement / repair receipt generation + download;
+  - warranty card generated for serial product sale (extracted text contains
+    `WARRANTY CARD` + serial);
+  - **RTL**: fa invoice embeds `FontFile2`; extracted text contains visual order
+    `فروشفاکتور` and NOT logical `فاکتورفروش` (space-stripped compare);
+  - **thermal dimensions**:80mm → MediaBox `226.77`pt,58mm → `164.40`pt,
+    custom100mm → `283.46`pt; paper_size metadata updates on forced regeneration;
+  - designer: valid config saved (primaryColor #112233, A5), invalid color/paper
+    sanitized to defaults, live preview returns a PDF with the requested MediaBox;
+  - autoPrint: false by default → true after `printPreferences.autoPrint` persisted;
+  - permissions: staff list/download200, templates/generate403, other-tenant document404,
+    unauthenticated401; unsupported doc type/ref400, missing document404.
+
+Regression: `office4.test.ts` updated for the module flip (shipped=16, unavailable
+example now `notifications`, `total - 16`).

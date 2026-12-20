@@ -24,6 +24,9 @@ import { employeesRouter } from './routes/employees.js';
 import { warrantyRouter } from './routes/warranty.js';
 import { repairsRouter } from './routes/repairs.js';
 import { pcbuilderRouter } from './routes/pcbuilder.js';
+import { dashboardRouter } from './routes/dashboard.js';
+import { reportsRouter } from './routes/reports.js';
+import { invoicesRouter } from './routes/invoices.js';
 import { securityHeaders } from './middleware.js';
 
 export function createApp(): express.Express {
@@ -59,6 +62,9 @@ export function createApp(): express.Express {
   app.use('/api/warranties', warrantyRouter);
   app.use('/api/repairs', repairsRouter);
   app.use('/api/pc-builds', pcbuilderRouter);
+  app.use('/api/dashboard', dashboardRouter);
+  app.use('/api/reports', reportsRouter);
+  app.use('/api/invoices', invoicesRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });

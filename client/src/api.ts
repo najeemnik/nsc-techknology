@@ -68,6 +68,73 @@ export const api = {
   ownerModules: () => request<{ modules: EffectiveModule[] }>('/api/owner/modules'),
   publicSettings: () => request<{ design: DesignConfig }>('/api/settings/public'),
 
+  // ---- Phase 7: dashboard, reports, invoices ----
+  dashboard: () => request<DashboardData>('/api/dashboard'),
+  dashboardSeries: (params: string) =>
+    request<SeriesResponse>(`/api/dashboard/series?${params}`),
+  reportNames: () => request<{ reports: string[] }>('/api/reports/names'),
+  runReport: (params: string) => request<ReportResult>(`/api/reports?${params}`),
+  invoiceDocuments: (params = '') =>
+    request<{ documents: InvoiceDocument[] }>(`/api/invoices/documents?${params}`),
+  invoiceGenerate: (body: Record<string, unknown>) =>
+    request<{ document: InvoiceDocument; created: boolean; autoPrint: boolean }>(
+      '/api/invoices/generate',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  invoiceTemplates: () =>
+    request<{ templates: InvoiceTemplate[]; activeConfig: Record<string, unknown> }>(
+      '/api/invoices/templates',
+    ),
+  invoiceSaveTemplate: (body: Record<string, unknown>) =>
+    request<{ template: InvoiceTemplate }>('/api/invoices/templates', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  invoicePreviewUrl: '/api/invoices/preview',
+  listProducts: (q = '') =>
+    request<{ products: { id: number; code: string; name: string; retailPrice?: string; wholesalePrice?: string }[] }>(
+      `/api/inventory/products?limit=200${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+    ),
+  listSuppliers: () =>
+    request<{ suppliers: { id: number; name: string }[] }>('/api/suppliers?limit=200'),
+  listCustomers: () =>
+    request<{ customers: { id: number; name: string }[] }>('/api/customers?limit=200'),
+  listExpenseCategories: () =>
+    request<{ categories: { id: number; name: string; code: string }[] }>(
+      '/api/accounting/expense-categories',
+    ),
+  listSales: (params = 'limit=50') => request<{ sales: { id: number; saleNo: number; date: string; customerName?: string; total: string }[] }>(`/api/sales?${params}`),
+  returnableLines: (saleId: number) =>
+    request<{ lines: { saleLineId: number; productId: number | null; unitPrice: string; returnable: number; productName: string | null }[] }>(
+      `/api/returns/sales/${saleId}/lines`,
+    ),
+  listShops: () => request<{ shops: { id: number; name: string }[] }>('/api/trading/shops'),
+  createSale: (body: Record<string, unknown>) =>
+    request<{ saleId: number; saleNo: number; total: string }>('/api/sales', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  createPurchase: (body: Record<string, unknown>) =>
+    request<{ purchaseId: number; purchaseNo: number; total: string }>('/api/purchases', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  createExpense: (body: Record<string, unknown>) =>
+    request<{ id: number }>('/api/accounting/expenses', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  createReturn: (body: Record<string, unknown>) =>
+    request<{ returnId: number; returnNo: number; total: string }>('/api/returns/sales', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  createTrade: (body: Record<string, unknown>) =>
+    request<{ tradeId: number; tradeNo: number }>('/api/trading', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
   // ---- Office 4 ----
   office4Dashboard: () => request<Office4Dashboard>('/api/office4/dashboard'),
   listBusinesses: (q = '') => request<{ businesses: Business[] }>(`/api/office4/businesses?q=${encodeURIComponent(q)}`),
@@ -274,4 +341,99 @@ export interface Office4Dashboard {
     logins14d: { date: string; success: number; failed: number }[];
     usersByRole: { role: string; count: number }[];
   };
+}
+
+export interface DashboardData {
+  date: string;
+  currency: string;
+  today: { sales: string; salesCount: number; purchases: string; purchaseCount: number; grossProfit: string; expenses: string };
+  netProfit: string;
+  expensesTotal: string;
+  balances: {
+    cashBank: string; inventoryValue: string; receivables: string;
+    payables: string; capital: string; drawings: string;
+  };
+  lowStock: { productId: number; code: string; name: string; onHand: number; minStock: number }[];
+  overdue: { receivables: string; payables: string };
+  pending: { interStoreCount: number; interStoreReceivable: string; interStorePayable: string; repairs: number };
+  upcoming: {
+    salaries: { count: number; total: string; earliestDue: string | null };
+    rent: { count: number; total: string; earliestDate: string | null };
+  };
+}
+
+export interface SeriesPoint {
+  bucket: string;
+  sales: string;
+  purchases: string;
+  grossProfit: string;
+  expenses: string;
+}
+
+export interface SeriesResponse {
+  granularity: string;
+  from: string;
+  to: string;
+  points: SeriesPoint[];
+}
+
+export interface ReportResult {
+  report: string;
+  title: string;
+  columns: { key: string; label: string; align?: 'left' | 'right' | 'center' }[];
+  rows: Record<string, unknown>[];
+  totals?: Record<string, string>;
+  meta?: Record<string, unknown>;
+}
+
+export interface InvoiceDocument {
+  id: number;
+  docType: string;
+  docRef: string;
+  number: string;
+  docDate: string;
+  partyName: string | null;
+  total: string;
+  currency: string;
+  paperSize: string;
+  locale: string;
+  byteSize: number;
+  createdAt: string;
+}
+
+export interface InvoiceTemplate {
+  id: number;
+  name: string;
+  isDefault: number;
+  config: string;
+}
+
+/** Fetch a binary endpoint and save it via a temporary anchor (exports, PDFs). */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: 'include' });
+  } catch {
+    throw new ApiError(0, 'network_error');
+  }
+  if (!res.ok) throw new ApiError(res.status, 'download_failed');
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Open a binary endpoint in a new tab (live PDF preview). */
+export async function openPdf(path: string): Promise<void> {
+  const res = await fetch(path, { credentials: 'include' });
+  if (!res.ok) throw new ApiError(res.status, 'preview_failed');
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

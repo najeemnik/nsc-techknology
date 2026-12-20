@@ -353,3 +353,70 @@ Await Phase 6 instructions.
       slots, compatibility rules and convert-to-sale; staff 403 on all four routers.
 - [x] Full suite **210/210** (14 files; +1 payroll profile-update test, supplier-claims
       assertions extended), typecheck 0.
+
+## Phase 7 — Dashboards, Reports, Invoices & Printing (2026-12-20) — completed
+
+**Migration `009_reports_invoices.sql`** — flips `reports` + `invoices_pdf` modules to
+`available` (16/18 shipped; only `notifications` + `pwa_offline` remain) and adds:
+
+- `invoice_templates` — designer config JSON per tenant (one default, many named).
+- `invoice_documents` — **DB-backed PDF storage**: original `pdf BLOB` bytes, metadata
+  (doc_type, number, date, party, total, currency, paper_size, locale, byte_size) and a
+  `template_snapshot` JSON frozen at generation time (historical fidelity).
+
+**New engines:**
+
+- `server/src/dashboard.ts` — owner dashboard from real records only (exact decimal
+  folds, no SQLite SUM over TEXT): today's sales/purchases/gross profit/expenses,
+  net profit (income statement), cash & bank, inventory value (valuation service),
+  receivables/payables (open items), capital & drawings (ledger subtypes), low stock,
+  overdue debts (party payment terms), pending inter-store trades & repairs, upcoming
+  salaries/rent; plus `dashboardSeries` with daily/weekly/monthly/yearly buckets over
+  a custom date range for interactive charts.
+- `server/src/reports.ts` — 26-report registry (sales, purchases, returns, profit,
+  income statement, balance sheet, trial balance, general ledger, cash flow, AR/AP
+  aging, inventory valuation/movement, stock aging, best-selling, slow-moving,
+  profit by product/category, employee sales, expenses, capital & drawings, partner
+  statement, warranty, repair, inter-store trading, FX). Financial reports are built
+  from the journal/statements services so they **reconcile with the ledger** by
+  construction (asserted in tests: GL closing = trial-balance net; aging = open items
+  = 1100/2100; inventory = 1200; income statement = balance-sheet current result).
+- `server/src/pdf.ts` — shared PDF engine: paper sizes (A4/A3/A5/80mm/58mm/custom mm→pt),
+  Vazirmatn RTL font registration (npm `vazirmatn`, SIL OFL), paginated tables with
+  RTL font faces, hex colors, buffer/stream helpers.
+- `server/src/invoices.ts` — invoice builders for sales/purchase invoices, quotations,
+  credit notes, warranty cards, repair receipts and account statements; designer
+  config sanitization (colors, columns, paper, margins, QR/barcode/signature toggles);
+  idempotent `ensureDocument` (original bytes preserved unless explicitly forced);
+  QR (qrcode) + Code128 (bwip-js); auto-print flag; live preview rendering.
+
+**Routers** (mounted in `app.ts`): `/api/dashboard` (owner/manager + `reports` module),
+`/api/reports` (json/xlsx/csv/pdf exports via xlsx lib), `/api/invoices`
+(template CRUD, document list/download/meta, generate/reprint, live preview —
+owner/manager manage, staff may download for reprint, tenant-scoped404 isolation).
+
+**Sales hook** — `routes/sales.ts` auto-generates the invoice PDF after every
+completed sale (POST /, POST /:id/complete, quotation convert); gated on the
+`invoices_pdf` module, idempotent, and never fails the sale response.
+
+**Settings** — `printPreferences` widened (A3/A5/80mm/58mm/custom) + new `autoPrint`
+boolean (validated); `autoPrint` flows into generate responses so the browser can
+open the print dialog automatically.
+
+**UI (Phase 7 is the UI phase)** — `OwnerPanel.tsx` now has four tabs:
+- **Dashboard**:12 KPI cards + pending/overdue/upcoming cards, quick actions
+  (sale/purchase/return/expense/quick-trade inline forms writing to the real APIs),
+  interactive SVG charts (LineChart/BarRowChart) with daily/weekly/monthly/yearly
+  granularity + custom from/to range, low-stock table.
+- **Reports**:26-report picker, date/account/currency filters, live table + totals,
+  Excel/CSV/PDF export buttons (blob downloads).
+- **Invoices**: document list with per-type filter, download + reprint (force
+  regenerate), designer card (paper size, primary color, footer, QR/barcode/signature
+  toggles, save-as-default template, live PDF preview in a new tab).
+- `api.ts` gained typed dashboard/report/invoice methods + `downloadFile` helper;
+ 120 new i18n keys added to **en/fa/ps** (key-parity test green).
+
+**Verification** — `npm run typecheck` (server+client)0; `npx vite build` ok;
+**`npm test` →232/232 across16 files** (previous210 + `reports.test.ts`12 +
+`invoices.test.ts`10); live preview (vite5173 → API3000) verified against the dev DB
+with real records; stale duplicate API process from an earlier session was stopped.
