@@ -219,3 +219,29 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   the staff test asserts both are absent; the GET-detail guard (per-line `cogs`,
   sale-level `totalCost`) was verified unchanged. The customer-statement
   `advanceBalance` float sum was replaced with an exact `decAdd`/`decSub` reduce.
+
+- **Phase 6 (2026-12-19) — payroll, warranty, repairs, PC builder gates:**
+  all four routers (`/api/employees`, `/api/warranties`, `/api/repairs`,
+  `/api/pc-builds`) sit behind `requireAuth` + `requireRole('owner','manager')` +
+  `requireModule` (`employees`, `warranty_repair`, `pc_builder` — available since
+  migration 007). Staff sessions receive **403 on every endpoint**, asserted in all
+  five Phase 6 test files.
+- **Sensitive customer device data:** repair LIST responses are serialized without
+  `serial`, `problem`, `deviceSpecs`, `physicalCondition` or `diagnosis` and carry
+  `hasSensitiveDetails: true` only; the full payload is reachable solely through
+  `GET /api/repairs/:id` on the owner/manager router (defense in depth — the role gate
+  already blocks staff). Repair/warranty movements and journals never echo device
+  details into memo text beyond job/serial references.
+- **Cost visibility:** PC Builder exposes `acquisitionCost` and `grossMargin` — owner/
+  manager only by design (same purchase-cost rule as the rest of the app).
+- **Exact decimals:** payroll (gross/net/recovery/withholding), repair settlement
+  (service + parts, FIFO COGS), and build totals all compute via `decAdd/decSub/decMul`
+  — no SQLite `SUM()` over TEXT, no float totals; register movements verified in tests.
+- **Journal integrity:** due-salary accrual (Dr6200/Cr2180), pay-now payroll, advance
+  grant/recovery, warranty replacement (Dr6700/Cr1200), and repair payment
+  (Dr cash/AR, Cr4200/Cr4100, Dr5100/Cr1200) are all single balanced `postJournal`
+  calls inside their transactions; idempotency via `client_ref` on salary + advances and
+  build quotes.
+- **Audit:** Phase 6 actions recorded — employee create, salary paid, advance granted,
+  warranty registered/claimed, repair job created/status changed, build
+  created/approved/converted.

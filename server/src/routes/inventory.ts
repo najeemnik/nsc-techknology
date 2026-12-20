@@ -400,6 +400,11 @@ function readProductInput(
     }
     values.spec = body.spec === null ? '{}' : JSON.stringify(body.spec);
   }
+  if (body.warrantyMonths !== undefined) {
+    const v = Number(body.warrantyMonths);
+    if (!Number.isInteger(v) || v < 0 || v > 1200) throw new AccountingError('invalid_warranty_months');
+    values.warranty_months = v;
+  }
 
   // dynamic-form validation against the category schema
   const categoryId =
@@ -514,6 +519,7 @@ inventoryRouter.post('/products', (req: AuthedRequest, res) => {
       track_serials: 'track_serials',
       min_stock: 'min_stock',
       spec: 'spec',
+      warranty_months: 'warranty_months',
     };
     for (const [k, col] of Object.entries(colMap)) {
       if (values[k] !== undefined) {

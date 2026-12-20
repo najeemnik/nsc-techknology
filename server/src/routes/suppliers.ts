@@ -6,7 +6,7 @@ import { requireModule } from '../modules.js';
 import { AccountingError, ensureAccountingDefaults, getFunctionalCurrency, lookupFx } from '../accounting.js';
 import { applyAdvance, postSupplierPayment } from '../purchases.js';
 import { openItems } from '../statements.js';
-import { decAdd, decMul, decSub, isValidAmount, type Dec } from '../decimal.js';
+import { decCmp, decAdd, decMul, decSub, isValidAmount, type Dec } from '../decimal.js';
 
 export const suppliersRouter = Router();
 suppliersRouter.use(requireAuth, requireRole('owner', 'manager'), requireModule('suppliers'));
@@ -377,6 +377,63 @@ suppliersRouter.get('/:id/prices', (req: AuthedRequest, res) => {
       date: r.purchase_date as string,
       purchaseId: (r.purchase_id as number | null) ?? null,
     })),
+  });
+});
+
+/* --------------------------- Price comparison --------------------------- */
+
+suppliersRouter.get('/price-compare', (req: AuthedRequest, res) => {
+  const db = getDb();
+  const tenantId = tenantOf(req);
+  const productId = Number(req.query.productId);
+  if (!Number.isInteger(productId)) {
+    res.status(400).json({ error: 'invalid_product' });
+    return;
+  }
+  const product = db
+    .prepare('SELECT id, name, code FROM products WHERE id = ? AND tenant_id = ?')
+    .get(productId, tenantId) as { id: number; name: string; code: string } | undefined;
+  if (!product) {
+    res.status(404).json({ error: 'product_not_found' });
+    return;
+  }
+  // latest known quote per supplier, converted to functional for comparison
+  const rows = db
+    .prepare(
+      `SELECT h.supplier_id, h.unit_cost, h.currency, h.fx_rate, h.purchase_date, h.purchase_id,
+              s.name AS supplier_name, s.code AS supplier_code
+         FROM supplier_price_history h
+         JOIN suppliers s ON s.id = h.supplier_id
+        WHERE h.tenant_id = ? AND h.product_id = ?
+        ORDER BY h.purchase_date DESC, h.id DESC`,
+    )
+    .all(tenantId, productId) as unknown as Record<string, unknown>[];
+  const seen = new Set<number>();
+  const quotes: Record<string, unknown>[] = [];
+  for (const r of rows) {
+    const sid = Number(r.supplier_id);
+    if (seen.has(sid)) continue;
+    seen.add(sid);
+    const rate = (r.fx_rate as string | null) ?? '1';
+    const costFunc = decMul(r.unit_cost as string, rate);
+    quotes.push({
+      supplierId: sid,
+      supplierName: r.supplier_name as string,
+      supplierCode: r.supplier_code as string,
+      unitCost: r.unit_cost as string,
+      currency: r.currency as string,
+      costFunc,
+      date: r.purchase_date as string,
+      purchaseId: r.purchase_id != null ? Number(r.purchase_id) : null,
+    });
+  }
+  quotes.sort((a, b) => decCmp(a.costFunc as string, b.costFunc as string));
+  res.json({
+    productId,
+    productCode: product.code,
+    productName: product.name,
+    quotes,
+    best: quotes.length > 0 ? quotes[0] : null,
   });
 });
 

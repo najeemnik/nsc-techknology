@@ -1,4 +1,5 @@
 import { withTransaction, type Db } from './db.js';
+import { registerPurchaseWarranties } from './warranty.js';
 import {
   decAdd,
   decCmp,
@@ -407,6 +408,24 @@ export function postPurchase(db: Db, input: PostPurchaseInput): PostPurchaseResu
         purchaseId,
       );
     }
+    // manufacturer warranty cards for serials with terms
+    registerPurchaseWarranties(
+      c,
+      tenantId,
+      purchaseId,
+      date,
+      supplierId,
+      input.lines.map((l) => ({
+        kind: 'product',
+        productId: Number(l.productId),
+        variantId: l.variantId ?? 0,
+        quantity: l.quantity,
+        serials: l.serials ?? null,
+        warrantyMonths: l.warrantyMonths ?? 0,
+      })),
+      input.createdBy,
+    );
+
     for (const e of expenses) {
       insertExpense.run(purchaseId, e.kind, e.description ?? null, e.amount, e.eligible === false ? 0 : 1);
     }

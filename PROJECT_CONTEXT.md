@@ -229,3 +229,18 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   `journal_lines.amount_func` (no float sums). New executed tests: multi-currency sale at
   FX (document vs functional legs + statement), split payments across two registers,
   tendered → change, suspended draft + trade-in completion.
+
+- **Phase 6 — Business Administration & Specialized Services (2026-12-19):**
+  migrations 007 + 008 (10 admin/service tables, 3 modules available, movement-kind
+  CHECK extended with `repair`/`warranty_replacement`); accounts 1510/2180/2190 added.
+  Engines: `payroll.ts` (salaries, advances, accrual→settlement, performance),
+  `warranty.ts` (serial cards, auto post-sale/purchase registration, claims,
+  replacement with continuation expiry), `repairs.ts` (8-state workflow, parts
+  consumption + revenue journal at paid, sensitive-data redaction), `pcbuilder.ts`
+  (inventory quotations, spec compatibility with unverified/conflict states, convert
+  to sale). Routes: employees, warranties, repairs, pc-builds; customers/suppliers
+  extended (history endpoints, categories, price overrides, price-compare).
+  Tests: 5 new files / 34 tests → full suite **209/209**, typecheck 0.
+  Defects fixed en route: sales default-price `''` fall-through, salary history SQL
+  ambiguity, missing due-path accrual, movement-kind CHECK (008).
+  Next: Phase 7 — UI/forms/visual verification against these APIs.

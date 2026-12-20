@@ -324,3 +324,32 @@ balanced legs `[1200 Dr200, 5100 Dr200, 4100 Cr300, 2170 Cr200, 1010 Dr300, 1200
 | Tendered 500 / total 300 (NEW) | change `200`, register +300 only, cash leg `Dr1010 300` |
 | Suspended draft + trade-in (NEW) | draft posts nothing; complete without trade-in → 400 `trade_in_required`; completion issues stock, receives the trade-in unit, cash +200, journal balanced |
 | Full suite after audit | **175/175** — foundation 26, office4 30, accounting 32, inventory 13, purchases 14, sales 23, returns 13, trading 12, i18n 12; typecheck 0; build OK |
+
+## Phase 6 — Business Administration & Specialized Services (2026-12-19)
+
+| Area | Result |
+|---|---|
+| Customer balances & purchase/payment history | **pass** — credit sale + receipt: history rows, statement balance = open items (`600`), FIFO-applied receipt |
+| Customer credit limits | **pass** — first sale allowed, second over limit → **409 `credit_limit_exceeded`**, receipt frees headroom |
+| Customer installments & due dates | **pass** — schedule with due dates, outstanding per row, overdue flag false for future dues |
+| Customer categories & contact fields | **pass** — POST/PATCH validate email / paymentTermsDays / category; `?category=` filter |
+| Customer-specific prices | **pass** — override beats channel default (`2 × 450 = 900`, not 1000); GET/POST `/:id/prices` upsert |
+| Supplier price comparison & statement | **pass** — latest quote per supplier, `costFunc` sorted asc with `best`; dueItems schedule balance `600` |
+| Salary payments (pay now) | **pass** — Dr6200/Cr1010, register −5000, history row `paid`, balanced |
+| Salary accrual & settlement | **pass** — due path Dr6200/Cr2180, outstanding `3000`, settle Dr2180/Cr1010 register −3000, double-pay → 409 |
+| Bonuses / commissions / deductions / advance recovery | **pass** — gross 4800 (4000+500+300), advance 1000 recovered from Dr1510, withholding 100 → Cr2190, net 3700 cash out, deduction details persisted |
+| Salary idempotency | **pass** — same client_ref → 200 duplicate, single row + single journal |
+| Employee performance | **pass** — attributed sale → revenue `600`, commission 10% = `60` |
+| Staff permissions (payroll/warranty/repairs/pc-builder) | **pass** — every endpoint 403 for `staff` sessions |
+| Warranty activation (post-sale) | **pass** — auto store card per serial (12-month terms, expiry +12 months), no card without terms |
+| Warranty manufacturer/supplier tracking | **pass** — card on purchase receipt (line terms), manual supplier coverage, dup → 409 `warranty_exists`, supplier claims view |
+| Warranty claims & replacements | **pass** — claim bumps claim count; expired → 409 `warranty_not_active`; replacement issues spare serial (stock → sold), Dr6700/Cr1200, continuation card keeps ORIGINAL expiry, replaced card terminal |
+| Repair workflow & sensitive data | **pass** — full state machine + invalid transitions 409; LIST omits serial/problem/specs/condition, detail returns them |
+| Repair inventory consumption | **pass** — stock 2 → 0 at paid, `kind='repair'` movement −2, parts editable only pre-payment (409 after) |
+| Repair revenue & accounting | **pass** — ONE journal: Dr1010 260 / Cr4200 100 / Cr4100 160 / Dr5100 100 / Cr1200 100, dr = cr, register +260; credit settlement Dr1100 with party customer, no cash line |
+| PC Builder calculations | **pass** — acquisition `520`, subtotal `870`, discount `150`, assembly `80`, total `720`, margin `200`; discount > subtotal → 400; invalid slot → 400 |
+| PC Builder compatibility | **pass** — complete specs → `verified` + approve; socket/case/PSU conflicts → `unverified` + `conflict` marker + approve **409 `incompatible_components`**; missing specs → warnings only, approval allowed (warn-allow-approve) |
+| PC Builder → real sale | **pass** — convert 201: sale `950` (= totalSell), build `converted` + saleId, sales list + journal present, second convert → 409 |
+| PC Builder lifecycle & idempotency | **pass** — status filter, cancel terminal, approve/cancel on cancelled → 409, repeated client_ref returns same build |
+| Defects fixed this phase | default-price `''` fall-through (sales), salary history ambiguous `tenant_id`, missing due-path accrual journal, stock_movements CHECK (008) |
+| **Full suite** | **209/209** — foundation 26, office4 30, accounting 32, inventory 13, purchases 14, sales 23, returns 13, trading 12, customers 7, payroll 7, warranty 6, repairs 6, pcbuilder 8, i18n 12; typecheck 0 |

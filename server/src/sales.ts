@@ -1,4 +1,6 @@
 import { withTransaction, type Db } from './db.js';
+import { openItems } from './statements.js';
+import { registerSaleWarranties } from './warranty.js';
 import {
   decAdd,
   decCmp,
@@ -196,17 +198,38 @@ function parseSaleLines(db: Db, input: SaleInput, channel: 'retail' | 'wholesale
     if (!Number.isInteger(productId)) throw new AccountingError('invalid_product');
     const product = db
       .prepare(
-        'SELECT id, active, track_serials, wholesale_price, retail_price FROM products WHERE id = ? AND tenant_id = ?',
+        'SELECT id, active, track_serials, wholesale_price, retail_price, warranty_months FROM products WHERE id = ? AND tenant_id = ?',
       )
       .get(productId, input.tenantId) as
-      | { id: number; active: number; track_serials: number; wholesale_price: string | null; retail_price: string | null }
+      | {
+          id: number;
+          active: number;
+          track_serials: number;
+          wholesale_price: string | null;
+          retail_price: string | null;
+          warranty_months: number;
+        }
       | undefined;
     if (!product || product.active !== 1) throw new AccountingError('product_not_found', 404);
     const condition = raw.condition ?? 'new';
     // only new/used stock is sellable — defective & repairable units never are
     if (condition !== 'new' && condition !== 'used') throw new AccountingError('invalid_condition');
-    const defaultPrice = channel === 'wholesale' ? product.wholesale_price : product.retail_price;
-    const price = raw.unitPrice !== undefined && raw.unitPrice !== null ? String(raw.unitPrice) : (defaultPrice ?? '0');
+    let defaultPrice = channel === 'wholesale' ? product.wholesale_price : product.retail_price;
+    // customer-specific price beats the channel default (explicit unitPrice still wins)
+    if (input.customerId) {
+      const cp = db
+        .prepare(
+          'SELECT price FROM customer_prices WHERE tenant_id = ? AND customer_id = ? AND product_id = ? AND variant_id = ?',
+        )
+        .get(input.tenantId, input.customerId, productId, Number(raw.variantId) || 0) as
+        | { price: string }
+        | undefined;
+      if (cp) defaultPrice = cp.price;
+    }
+    const price =
+      raw.unitPrice !== undefined && raw.unitPrice !== null && String(raw.unitPrice) !== ''
+        ? String(raw.unitPrice)
+        : (defaultPrice ?? '0');
     if (!isValidDec(price) || decCmp(price, '0') < 0) throw new AccountingError('invalid_amount');
     const lineTotal = decSub(decMul(String(raw.quantity), price), discount);
     if (decCmp(lineTotal, '0') < 0) throw new AccountingError('invalid_amount');
@@ -236,7 +259,7 @@ function parseSaleLines(db: Db, input: SaleInput, channel: 'retail' | 'wholesale
       warrantyMonths:
         raw.warrantyMonths !== undefined && raw.warrantyMonths !== null && Number.isInteger(Number(raw.warrantyMonths))
           ? Number(raw.warrantyMonths)
-          : 0,
+          : Number(product.warranty_months ?? 0),
       revenue: lineTotal,
     };
   });
@@ -384,6 +407,17 @@ export function postSale(db: Db, input: SaleInput): SaleResult {
           : null
       : null);
 
+  // ---- credit limit: outstanding + this sale's due must fit the limit ------
+  if (!input.suspended && decCmp(due, '0') > 0 && decCmp(String(customer.credit_limit ?? '0') as Dec, '0') > 0) {
+    const open = openItems(db, input.tenantId, 'ar', { partyId: customerId }).total;
+    const limitCur = (customer.currency as string) || functional;
+    const limitRate = limitCur === functional ? '1' : lookupFx(db, input.tenantId, limitCur, input.date);
+    if (limitRate == null) throw new AccountingError('fx_rate_required', 400);
+    const limitFunc = decMul(String(customer.credit_limit) as Dec, limitRate);
+    const projected = decAdd(open, decMul(due, rate));
+    if (decCmp(projected, limitFunc) > 0) throw new AccountingError('credit_limit_exceeded', 409);
+  }
+
   // ---- suspended draft: no stock, no journal ------------------------------
   if (input.suspended) {
     return withTransaction((c) => {
@@ -499,6 +533,8 @@ export function postSale(db: Db, input: SaleInput): SaleResult {
       saleId,
     );
     insertSaleLines(c, saleId, lines, cogsByIndex);
+    // auto warranty registration: one store card per serial with terms
+    registerSaleWarranties(c, input.tenantId, saleId, input.date, customerId, lines, input.createdBy);
 
     if (input.reservationIds && input.reservationIds.length > 0) {
       for (const rid of input.reservationIds) {
@@ -1376,6 +1412,16 @@ export function completeSuspendedSale(
     const upd = c.prepare(`UPDATE sale_lines SET cogs = ? WHERE sale_id = ? AND id = ?`);
     const lineIds = rows.map((r) => Number(r.id));
     cogsByIndex.forEach((v, i) => upd.run(v, input.saleId, lineIds[i]));
+    // auto warranty registration for the completed draft
+    registerSaleWarranties(
+      c,
+      input.tenantId,
+      input.saleId,
+      date,
+      Number(s.customer_id),
+      lines,
+      input.createdBy,
+    );
 
     return {
       saleId: input.saleId,

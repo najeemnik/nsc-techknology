@@ -20,6 +20,10 @@ import { customersRouter } from './routes/customers.js';
 import { salesRouter } from './routes/sales.js';
 import { returnsRouter } from './routes/returns.js';
 import { tradingRouter } from './routes/trading.js';
+import { employeesRouter } from './routes/employees.js';
+import { warrantyRouter } from './routes/warranty.js';
+import { repairsRouter } from './routes/repairs.js';
+import { pcbuilderRouter } from './routes/pcbuilder.js';
 import { securityHeaders } from './middleware.js';
 
 export function createApp(): express.Express {
@@ -51,6 +55,10 @@ export function createApp(): express.Express {
   app.use('/api/sales', salesRouter);
   app.use('/api/returns', returnsRouter);
   app.use('/api/trading', tradingRouter);
+  app.use('/api/employees', employeesRouter);
+  app.use('/api/warranties', warrantyRouter);
+  app.use('/api/repairs', repairsRouter);
+  app.use('/api/pc-builds', pcbuilderRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });

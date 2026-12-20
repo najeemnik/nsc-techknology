@@ -270,3 +270,60 @@ Await Phase 6 instructions.
       per referenced purchase line — `purchaseId` stays optional by design (unreferenced
       returns are bounded by the physical stock guard).
 - [x] Full suite **175/175** (sales 19 → 23), typecheck 0, build OK.
+
+## Phase 6 — Business Administration & Specialized Services (2026-12-19) — completed
+
+- [x] **Migration `007_admin_services.sql`** — 10 tables (employees, salary_payments,
+      salary_advances, salary_deductions, warranties, warranty_claims, repair_jobs,
+      repair_parts, pc_builds, pc_build_items, customer_categories already existed;
+      customer_prices extended) + modules `employees`, `warranty_repair`, `pc_builder`
+      set available. **Migration `008_warranty_movements.sql`** — stock_movements CHECK
+      rebuilt to admit `repair` and `warranty_replacement` movement kinds.
+- [x] **Accounting:** SYSTEM_ACCOUNTS += `1510` Employee Advances, `2180` Accrued Payroll,
+      `2190` Employee Withholdings; reuse of 6200/1010/1100/1200/4100/4200/5100/6700.
+- [x] **Customer Management** (`routes/customers.ts`): email/currency/paymentTermsDays/
+      category/notes on serialize + POST/PATCH (email format, paymentTerms 0–3650 days,
+      category ≤60 chars); list `?category=` filter; GET `/:id/{sales,payments,installments,
+      history,prices}` + POST `/:id/prices` (customer_prices upsert).
+- [x] **Supplier Management:** GET `/api/suppliers/price-compare?productId=` — latest quote
+      per supplier, `costFunc = unit_cost × fx`, sorted ascending, `best` first.
+- [x] **Employees & Salaries** (`payroll.ts`, `routes/employees.ts`): profiles + role/
+      permissions + performance (attributed sales → revenue + commission %); salary
+      payments with bonuses/commissions/authorized deductions; advances (Dr1510/Cr1010);
+      pay-now journal Dr6200 gross / Cr1510 recovery / Cr2190 withholding / Cr1010 net;
+      **due-path accrual Dr6200 / Cr2180** then settle Dr2180 / Cr1010; client_ref
+      idempotency; outstanding endpoint (due salaries + active advances).
+- [x] **Warranty** (`warranty.ts`, `routes/warranty.ts`): serial cards with
+      store/manufacturer/supplier types; auto store card per serial after a completed sale
+      (product warranty months > 0); manufacturer card on purchase receipt (line terms);
+      manual supplier coverage (dup → 409 `warranty_exists`); claims
+      (`repair|replace|refused`) with claim counts and effective expiry (`expired`);
+      replacement issues a spare serial (assertIssuable → issueStock `warranty_replacement`
+      → sold), posts Dr6700/Cr1200, and opens a continuation card keeping the ORIGINAL
+      expiry; supplier claims view `GET /api/warranties/suppliers/:id/claims`.
+- [x] **Repairs** (`repairs.ts`, `routes/repairs.ts`): full workflow received → diagnosed →
+      estimate → approved → repairing → testing → paid → delivered (+ cancel); required
+      estimate/service-cost payloads per step; parts attached any time before payment
+      (same product accumulates, unit price defaults to retail); **at the paid transition
+      in ONE transaction**: FIFO parts issued (`kind='repair'`), balanced journal
+      Dr cash/AR (service + parts) / Cr4200 / Cr4100 / Dr5100 / Cr1200; credit settlement
+      books Dr1100 with `partyType customer`; LIST redacts serial/problem/specs/condition/
+      diagnosis (`hasSensitiveDetails: true`) — detail endpoint (owner/manager only)
+      returns them.
+- [x] **PC Builder** (`pcbuilder.ts`, `routes/pcbuilder.ts` — mounted `/api/pc-builds`):
+      quotations over inventory with slots cpu/motherboard/gpu/ram/storage/psu/case/
+      cooling/accessory/service; totals = acquisition cost (purchase_price), sell
+      subtotal, discount, assembly cost (service lines), total sell, gross margin;
+      compatibility over `products.spec` (cpu socket ↔ motherboard, motherboard form
+      factor ↔ case, PSU wattage ≥ ceil(TDP × 1.3)); conflicts block approval
+      (409 `incompatible_components`), incomplete data → `unverified` warnings but
+      approval allowed; approved builds convert through `postSale` (build → real sale,
+      status `converted`, sale_id link); client_ref idempotent create; cancel from
+      draft/approved.
+- [x] **Defects found & fixed during testing:** sales default-price path rejected the
+      `''` unitPrice that routes send when omitted (channel/customer/retail defaults
+      never applied over the API) — now falls through to the default price; salary
+      history SQL `tenant_id` ambiguity (500); missing due-path accrual journal;
+      stock_movements CHECK missing the two Phase 6 movement kinds (008).
+- [x] **Tests (5 new files, 34 tests):** customers 7, payroll 7, warranty 6, repairs 6,
+      pcbuilder 8. Full suite **209/209** (14 files), typecheck 0.

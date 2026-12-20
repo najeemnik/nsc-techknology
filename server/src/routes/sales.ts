@@ -97,6 +97,22 @@ salesRouter.get('/pos/lookup', (req: AuthedRequest, res) => {
     )
     .get(tenantId, Number(product.id)) as { qty: number };
   // purchase cost / margin never leaves this endpoint (staff-visible by design)
+  const prices: { retail: string; wholesale: string; default: string } = {
+    retail: (product.retail_price as string | null) ?? '0',
+    wholesale: (product.wholesale_price as string | null) ?? '0',
+    default:
+      channel === 'wholesale' ? ((product.wholesale_price as string | null) ?? '0') : ((product.retail_price as string | null) ?? '0'),
+  };
+  // customer-specific price overrides the channel default for this lookup
+  const customerId = req.query.customerId ? Number(req.query.customerId) : null;
+  if (customerId) {
+    const cp = db
+      .prepare(
+        'SELECT price FROM customer_prices WHERE tenant_id = ? AND customer_id = ? AND product_id = ? AND variant_id = 0',
+      )
+      .get(tenantId, customerId, Number(product.id)) as { price: string } | undefined;
+    if (cp) prices.default = cp.price;
+  }
   res.json({
     product: {
       id: Number(product.id),
@@ -107,11 +123,7 @@ salesRouter.get('/pos/lookup', (req: AuthedRequest, res) => {
       trackSerials: product.track_serials === 1,
       valuationMethod: product.valuation_method as string,
     },
-    prices: {
-      retail: (product.retail_price as string | null) ?? '0',
-      wholesale: (product.wholesale_price as string | null) ?? '0',
-      default: channel === 'wholesale' ? ((product.wholesale_price as string | null) ?? '0') : ((product.retail_price as string | null) ?? '0'),
-    },
+    prices,
     stock: { quantity: stock.qty },
     ...(serial ? { serial } : {}),
   });
@@ -157,6 +169,10 @@ function parseBodyToSaleInput(req: AuthedRequest): SaleInput {
         unitPrice: String(l.unitPrice ?? '') as never,
         discount: l.discount !== undefined && l.discount !== null && l.discount !== '' ? (String(l.discount) as never) : undefined,
         serials: Array.isArray(l.serials) ? l.serials.map(String) : undefined,
+        warrantyMonths:
+          l.warrantyMonths !== undefined && l.warrantyMonths !== null && Number.isInteger(Number(l.warrantyMonths))
+            ? Number(l.warrantyMonths)
+            : undefined,
       }))
     : [];
   const payments = Array.isArray(b.payments)
