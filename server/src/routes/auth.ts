@@ -7,13 +7,13 @@ import {
   generateToken,
   hashToken,
   markMfaVerified,
-  parseCookies,
   parseDbDate,
   revokeAllUserSessions,
   revokeSession,
   sessionCookie,
+  sessionTokenFrom,
+  sessionTokenInBody,
   CLEAR_COOKIE,
-  SESSION_COOKIE,
   type Role,
 } from '../auth.js';
 import { hashPassword, validatePasswordStrength, verifyPassword } from '../password.js';
@@ -129,11 +129,17 @@ function attemptLogin(
     return createSession(c, user.id, { ip, userAgent, mfaVerified: !needsMfa, ttlHours: needsMfa ? 0.1 : undefined });
   });
   res.setHeader('Set-Cookie', sessionCookie(token));
+  // Non-production responses also carry the raw token so cookieless clients
+  // (embedded previews, API tooling) can authenticate via Authorization.
+  const tokenBody = sessionTokenInBody() ? { sessionToken: token } : {};
   if (needsMfa) {
-    res.json({ mfaRequired: true });
+    res.json({ mfaRequired: true, ...tokenBody });
     return;
   }
-  res.json({ user: publicUser({ ...user, tenantId: user.tenant_id, mfaEnabled: user.mfa_enabled === 1 }) });
+  res.json({
+    user: publicUser({ ...user, tenantId: user.tenant_id, mfaEnabled: user.mfa_enabled === 1 }),
+    ...tokenBody,
+  });
 }
 
 export const authRouter = Router();
@@ -158,7 +164,7 @@ authRouter.post('/office4/login', (req, res) => {
 
 authRouter.post('/office4/mfa', (req, res) => {
   const { code } = req.body ?? {};
-  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+  const token = sessionTokenFrom(req.headers);
   const session = token ? findSessionUser(getDb(), token) : null;
   if (!session || session.role !== 'platform_admin' || session.mfaVerified) {
     res.status(401).json({ error: 'unauthenticated' });
@@ -184,7 +190,10 @@ authRouter.post('/office4/mfa', (req, res) => {
     markMfaVerified(c, session.sessionId);
     audit(c, { userId: session.id, action: 'auth.mfa_success', ip: clientIp(req) });
   });
-  res.json({ user: publicUser({ ...session, mfaEnabled: true }) });
+  res.json({
+    user: publicUser({ ...session, mfaEnabled: true }),
+    ...(token && sessionTokenInBody() ? { sessionToken: token } : {}),
+  });
 });
 
 authRouter.post('/logout', requireAuth, (req: AuthedRequest, res) => {
@@ -197,7 +206,7 @@ authRouter.post('/logout', requireAuth, (req: AuthedRequest, res) => {
 });
 
 authRouter.get('/me', (req, res) => {
-  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+  const token = sessionTokenFrom(req.headers);
   const session = token ? findSessionUser(getDb(), token) : null;
   if (!session) {
     res.status(401).json({ error: 'unauthenticated' });

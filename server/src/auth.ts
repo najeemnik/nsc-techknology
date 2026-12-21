@@ -130,6 +130,33 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return out;
 }
 
+/** Session token from the cookie, or an `Authorization: Bearer` header for
+ * clients that cannot use cookies (embedded previews, API tooling). Both map
+ * to the same hashed session lookup. */
+export function sessionTokenFrom(headers: {
+  cookie?: string | undefined;
+  authorization?: string | undefined;
+}): string | undefined {
+  const fromCookie = parseCookies(headers.cookie)[SESSION_COOKIE];
+  if (fromCookie) return fromCookie;
+  const auth = headers.authorization;
+  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+    const t = auth.slice(7).trim();
+    return t.length > 0 ? t : undefined;
+  }
+  return undefined;
+}
+
+/** Whether login responses may carry the raw session token alongside the
+ * HttpOnly cookie. On outside production (embedded previews and API clients
+ * cannot read the cookie); set SESSION_TOKEN_IN_BODY=true/false to override. */
+export function sessionTokenInBody(): boolean {
+  const flag = process.env.SESSION_TOKEN_IN_BODY;
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  return process.env.NODE_ENV !== 'production';
+}
+
 export function sessionCookie(token: string): string {
   const secure = process.env.COOKIE_SECURE === 'true' ? '; Secure' : '';
   return `${SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${sessionTtlHours() * 3600}${secure}`;

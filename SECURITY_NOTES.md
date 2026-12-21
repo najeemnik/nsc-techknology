@@ -392,8 +392,31 @@ never the vulnerable parsing path) — documented in
 dependencies were added in Phase 10.
 
 **Retest:** all of the above re-executed in this pass with the results
-shown; the299-test suite (which includes the SQL-injection,
+shown; the301-test suite (which includes the SQL-injection,
 XSS, session, tenant-isolation, mass-assignment, and penetration
 suites) is green. Residual risk: runtime scanning of a deployed
 instance (WAF, TLS configuration, real device browsers) is outside
 this sandbox — see the final report's environment limitations.
+
+
+---
+
+## Session token fallback (cookieless clients)
+
+- **What:** outside production, login/MFA responses include the raw
+  session token so clients that cannot store cookies (embedded preview
+  iframes, scripts) can authenticate with `Authorization: Bearer <token>`.
+  The server accepts the bearer token in `requireAuth`, `/api/auth/me`,
+  and `/api/auth/office4/mfa`; both paths resolve to the same
+  HMAC-hashed session lookup (revocation, expiry and MFA gates unchanged).
+- **Production posture:** `NODE_ENV=production` omits the token from
+  response bodies (`SESSION_TOKEN_IN_BODY=true|false` overrides), leaving
+  the audited HttpOnly + SameSite cookie flow as the only browser
+  mechanism. The bearer header itself is accepted in all modes — it
+  carries the identical per-login secret, is never sent automatically by
+  browsers (no CSRF surface), and grants nothing the cookie does not.
+- **Client:** the React app stores the token in memory + `sessionStorage`
+  (cleared on logout); cookie-authenticated requests are unaffected.
+- **Tests:** `foundation.test.ts` — token issued outside production;
+  owner overview and Office 4 MFA + dashboard fully usable with bearer
+  only (no cookie); cookie flow re-verified alongside.

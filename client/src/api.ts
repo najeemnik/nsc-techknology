@@ -42,18 +42,60 @@ export class ApiError extends Error {
   }
 }
 
+// --- session token store (cookieless fallback) -----------------------------
+const TOKEN_KEY = 'nsc_session_token';
+let memToken: string | null = null;
+
+function saveSessionToken(t: string): void {
+  memToken = t;
+  try {
+    sessionStorage.setItem(TOKEN_KEY, t);
+  } catch {
+    /* storage unavailable — in-memory token still covers this page load */
+  }
+}
+
+function clearSessionToken(): void {
+  memToken = null;
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function sessionToken(): string | null {
+  if (memToken) return memToken;
+  try {
+    memToken = sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    memToken = null;
+  }
+  return memToken;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // Session token fallback for cookieless contexts (embedded previews):
+  // saved from login responses when the server includes one, kept in
+  // memory + sessionStorage, and sent as Authorization on every call.
+  const baseHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+  const tok = sessionToken();
+  if (tok) baseHeaders['Authorization'] = `Bearer ${tok}`;
   let res: Response;
   try {
     res = await fetch(path, {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
       ...init,
+      headers: { ...baseHeaders, ...(init?.headers as Record<string, string> | undefined) },
     });
   } catch {
     throw new ApiError(0, 'network_error');
   }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (data && typeof data === 'object' && 'sessionToken' in data) {
+    const t = (data as Record<string, unknown>).sessionToken;
+    if (typeof t === 'string' && t) saveSessionToken(t);
+  }
   if (!res.ok) throw new ApiError(res.status, data.error ?? 'request_failed', data as Record<string, unknown>);
   return data;
 }
@@ -74,7 +116,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ code }),
     }),
-  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  logout: () => {
+    clearSessionToken();
+    return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+  },
   me: () => request<{ user: ApiUser; mfaVerified: boolean }>('/api/auth/me'),
   forgotPassword: (email: string) =>
     request<{ ok: boolean }>('/api/auth/forgot-password', {

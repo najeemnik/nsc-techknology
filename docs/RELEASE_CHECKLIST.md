@@ -7,14 +7,14 @@
 
 | Criterion | Status | Evidence |
 | --- | --- | --- |
-| Core workflows functional (POS, inventory, purchases, customers, returns, repairs, warranties, trading, payroll, reports, invoices, settings) | ✅ PASS | 299/299 tests across 24 files (`npm test`), incl. per-module suites + Phase 10 master E2E |
+| Core workflows functional (POS, inventory, purchases, customers, returns, repairs, warranties, trading, payroll, reports, invoices, settings) | ✅ PASS | 301/301 tests across 24 files (`npm test`), incl. per-module suites + Phase 10 master E2E |
 | Accounting reconciliation tests pass (debits = credits, BS identity, AR/AP ↔ GL, inventory value ↔ GL, gross vs net) | ✅ PASS | `release.test.ts` invariants after every workflow step; `accounting.test.ts`, `reports.test.ts` |
 | No unresolved critical/high security defects in application code | ✅ PASS | Phase 9 OWASP review + `security.test.ts`; secrets logging fixed, cookie/session hardening verified |
 | Permissions + tenant isolation verified | ✅ PASS | role gates (staff/manager/owner/platform_admin), Office 4 MFA, cross-tenant tests in foundation/accounting/reports/security |
 | Database persistence verified | ✅ PASS | file-backed SQLite (WAL), migrations 001→010, all suites run against migrated DBs |
 | Responsive layouts verified (desktop→mobile, LTR/RTL, light/dark, reduced motion) | ✅ PASS (static) | `styles.css` breakpoints/theme/RTL + `design.ts` tokens vs `docs/design-reference.jpg`; **no live-browser automation available in this environment** (see limitations) |
 | Backup restoration verified | ✅ PASS | `backup.test.ts` restore drill into a separate file, live DB untouched; tamper detection, retention, scheduling tested |
-| Required test results documented | ✅ PASS | `TEST_RESULTS.md` (299/299) |
+| Required test results documented | ✅ PASS | `TEST_RESULTS.md` (301/301) |
 
 **Gate decision: READY FOR RELEASE** — with the residual risks below, which
 are documented, mitigated where possible, and do not block a controlled
@@ -22,7 +22,7 @@ production deployment.
 
 ## Test summary
 
-- Total: **299 passed / 0 failed / 0 skipped** (vitest4.1.12, sequential)
+- Total: **301 passed / 0 failed / 0 skipped** (vitest4.1.12, sequential)
 - Server: 21 API/integration files; Client: 2 (i18n parity, offline queue)
 - Not executed in this environment: real-browser E2E, real Web Push
   delivery, TLS termination, multi-process load testing (see limitations)

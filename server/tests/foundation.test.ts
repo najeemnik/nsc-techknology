@@ -342,3 +342,58 @@ describe('security controls', () => {
     expect(JSON.stringify(a.body)).toBe(JSON.stringify(b.body));
   });
 });
+
+
+describe('session token fallback for cookieless clients', () => {
+  it('issues sessionToken outside production and accepts Authorization: Bearer', async () => {
+    const login = await request(app)
+      .post('/api/auth/owner/login')
+      .send({ email: 'owner1@t1.local', password: 'Passw0rd1' });
+    expect(login.status).toBe(200);
+    expect(typeof login.body.sessionToken).toBe('string');
+
+    // No cookie anywhere — the bearer header alone must authenticate.
+    const bearer = `Bearer ${login.body.sessionToken as string}`;
+    const me = await request(app).get('/api/auth/me').set('Authorization', bearer);
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe('owner1@t1.local');
+    expect(me.body.mfaVerified).toBe(true);
+
+    const overview = await request(app).get('/api/owner/overview').set('Authorization', bearer);
+    expect(overview.status).toBe(200);
+
+    // Cookie sessions keep working unchanged (covered across the suite).
+    const withCookie = await request(app)
+      .get('/api/auth/me')
+      .set('Cookie', getCookie(login));
+    expect(withCookie.status).toBe(200);
+  });
+
+  it('completes Office 4 MFA and opens the dashboard with bearer only', async () => {
+    const login = await request(app)
+      .post('/api/auth/office4/login')
+      .send({ email: 'admin@office4.local', password: 'AdminPass1' });
+    expect(login.status).toBe(200);
+    expect(login.body.mfaRequired).toBe(true);
+    expect(typeof login.body.sessionToken).toBe('string');
+    const pending = `Bearer ${login.body.sessionToken as string}`;
+
+    const secret = (
+      getDb().prepare(`SELECT mfa_secret FROM users WHERE email='admin@office4.local'`).get() as {
+        mfa_secret: string;
+      }
+    ).mfa_secret;
+    const mfa = await request(app)
+      .post('/api/auth/office4/mfa')
+      .set('Authorization', pending)
+      .send({ code: currentTotp(secret) });
+    expect(mfa.status).toBe(200);
+    expect(typeof mfa.body.sessionToken).toBe('string');
+
+    const dash = await request(app)
+      .get('/api/office4/dashboard')
+      .set('Authorization', `Bearer ${mfa.body.sessionToken as string}`);
+    expect(dash.status).toBe(200);
+    expect(dash.body.businesses).toBeTruthy();
+  });
+});

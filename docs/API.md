@@ -18,6 +18,13 @@ Base URL: same origin as the app — `/api/...`. All responses are JSON
   (no account enumeration); token is single-use, 1-hour expiry, delivered
   through the configured operator channel — **never logged**.
 - `POST /api/auth/reset-password` `{token, password}` → revokes all sessions.
+- **Cookieless fallback**: outside production, login/MFA responses also
+  return `sessionToken`; clients that cannot keep cookies (embedded
+  previews, scripts) send it as `Authorization: Bearer <token>` on every
+  request (`/api/auth/*` and all guarded routes accept it). With
+  `NODE_ENV=production` the token is omitted from bodies unless
+  `SESSION_TOKEN_IN_BODY=true`; the HttpOnly cookie stays the primary
+  mechanism everywhere.
 
 Sessions: random token per login, stored **HMAC-SHA256-hashed** (keyed by
 `SESSION_SECRET`), TTL (`SESSION_TTL_HOURS`), individually revocable,
@@ -100,4 +107,4 @@ expiry-enforced. Failed logins are rate-limited per email
 - Cross-tenant access is tested per module (IDOR returns 401/404, never data).
 
 *Generated for the Phase 9 release; every behaviour above is covered by the
-automated suite (`npm test`, 299 tests).*
+automated suite (`npm test`, 301 tests).*

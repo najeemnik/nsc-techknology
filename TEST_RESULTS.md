@@ -468,7 +468,7 @@ safety, mobile compatibility, data privacy) has an executed test.
 
 ## Phase 9 — Final test results
 
-**Full suite:299 passed /0 failed /0 skipped across24 files** (vitest
+**Full suite:301 passed /0 failed /0 skipped across24 files** (vitest
 **4.1.12**, sequential, `npm test`). Typecheck0 (server + client);
 `vite build` ok.
 
@@ -537,3 +537,14 @@ changed this phase.
 | Fixed day-boundary flakiness: the alerts job compares rows to the **Asia/Kabul** business date while three tests stamped rows with the **UTC** clock — they failed only between 19:30–24:00 UTC | `automation.test.ts` ×2 (suspicious-login, below-cost) and `backup.test.ts` ×1 (failed backup) now pin both the row dates and the job `at` to one fixed instant | PASS (verified inside the previously failing window) |
 
 **Final:** `npm test` → **299/299 across24 files**, typecheck server0 + client0.
+
+
+---
+
+## Session token fallback (cookieless clients)
+
+| Change | Tests | Result |
+| --- | --- | --- |
+| Login/MFA responses include `sessionToken` outside production; `requireAuth`, `/me` and `/office4/mfa` accept `Authorization: Bearer` alongside the cookie (same hashed-session lookup) | `foundation.test.ts` +2: owner overview with bearer only; Office 4 MFA + dashboard with bearer only (cookie flow re-asserted) | PASS |
+
+**Final:** `npm test` → **301/301 across24 files**, typecheck server0 + client0.

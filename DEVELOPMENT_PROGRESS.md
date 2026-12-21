@@ -722,3 +722,25 @@ no fix available, write-only usage). **No `src/` changes in Phase 10**
   Row dates and job instants are now pinned to the same fixed timestamp.
 - Regression: `npm test` **299/299 ×24**, typecheck0 ×2, run inside the
   previously failing time window.
+
+
+---
+
+## Session token fallback for embedded previews
+
+The Arena preview panel embeds the app in a cross-site iframe; browsers
+that block third-party cookies dropped the session after login ("Something
+went wrong" / bounce-to-login). Fix without weakening production auth:
+
+- `server/src/auth.ts`: `sessionTokenFrom()` (cookie **or**
+  `Authorization: Bearer`) and `sessionTokenInBody()` (on when
+  `NODE_ENV !== 'production'`, `SESSION_TOKEN_IN_BODY` overrides).
+- `requireAuth`, `/api/auth/me`, `/api/auth/office4/mfa` accept the
+  bearer token; login/MFA responses include `sessionToken` in
+  non-production. Production keeps the audited HttpOnly-cookie-only flow.
+- `client/src/api.ts`: stores the token (memory + `sessionStorage`,
+  cleared on logout) and attaches it to every request; cookie clients
+  unaffected.
+- Verified live: login → bearer-only `me`/dashboard/businesses/overview
+  all200 with **no cookie**; cookie flow still200. Suite **301/301 ×24**,
+  typecheck0 ×2. Docs: `API.md`, `SECURITY_NOTES.md`.

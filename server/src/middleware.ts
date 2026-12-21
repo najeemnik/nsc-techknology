@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { getDb } from './db.js';
-import { findSessionUser, parseCookies, SESSION_COOKIE, type Role, type SessionUser } from './auth.js';
+import { findSessionUser, sessionTokenFrom, type Role, type SessionUser } from './auth.js';
 
 export interface AuthedRequest extends Request {
   auth?: SessionUser & { sessionId: number; mfaVerified: boolean };
@@ -14,7 +14,7 @@ export function clientIp(req: Request): string | null {
 
 /** Server-side session authentication. Rejects missing/expired/revoked sessions. */
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+  const token = sessionTokenFrom(req.headers);
   if (!token) {
     res.status(401).json({ error: 'unauthenticated' });
     return;
