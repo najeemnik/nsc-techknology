@@ -281,13 +281,18 @@ describe('backup, verification and restore', () => {
     const owner = await ownerCookie();
     // simulate a recorded failure (as runBackupCycle does when the snapshot fails)
     getDb()
-      .prepare(`INSERT INTO backup_runs (tenant_id, status, detail) VALUES (NULL, 'failed', ?)`)
+      .prepare(
+        `INSERT INTO backup_runs (tenant_id, status, detail, created_at)
+         VALUES (NULL, 'failed', ?, '2026-12-15 12:00:00')`,
+      )
       .run(JSON.stringify({ error: 'disk full', trigger: 'scheduled' }));
 
+    // Fixed instant: the UTC-stored created_at and the Asia/Kabul business
+    // date of `at` must land on the same calendar day whenever the suite runs.
     const run = await request(app)
       .post('/api/automation/run')
       .set('Cookie', owner)
-      .send({ job: 'alerts', at: new Date().toISOString() });
+      .send({ job: 'alerts', at: '2026-12-15T12:00:00.000Z' });
     expect(run.status).toBe(200);
 
     const note = getDb()

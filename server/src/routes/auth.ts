@@ -100,9 +100,11 @@ function attemptLogin(
     res.status(403).json({ error: 'account_expired' });
     return;
   }
-  // Administrative MFA is mandatory: platform admins must have TOTP enrolled,
-  // and no Office 4 session can be created without the MFA challenge.
-  const needsMfa = user.role === 'platform_admin';
+  // Administrative MFA applies when it is enabled for the account
+  // (mfa_enabled = 1, the seeded default): TOTP must be enrolled and the
+  // session must pass the challenge. Accounts with MFA disabled sign in
+  // with email + password only.
+  const needsMfa = user.role === 'platform_admin' && user.mfa_enabled === 1;
   if (needsMfa && !user.mfa_secret) {
     withTransaction((c) =>
       audit(c, {

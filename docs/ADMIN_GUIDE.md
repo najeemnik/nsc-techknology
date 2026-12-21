@@ -7,10 +7,13 @@ users cannot open it; business owners cannot log into it).
 
 - Account role: `platform_admin` (created by `npm run seed` as
   `admin@office4.local`, or provisioned by another platform admin).
-- **MFA is mandatory**: TOTP (Google Authenticator/Authy). The seed prints
-  the secret and `otpauth://` URL **once** — enroll immediately. A platform
-  admin without an enrolled TOTP cannot create a session
-  (`mfa_not_enrolled`), and MFA verification locks after 5 wrong codes.
+- **MFA is enabled by default** (`mfa_enabled = 1`): TOTP (Google
+  Authenticator/Authy). The seed prints the secret and `otpauth://` URL
+  **once** — enroll immediately. While enabled, a platform admin without an
+  enrolled TOTP cannot create a session (`mfa_not_enrolled`), login needs
+  the `POST /api/auth/office4/mfa` step, and verification locks after 5
+  wrong codes. Set `mfa_enabled = 0` on the account to allow password-only
+  Office 4 sign-in.
 - Failed logins are rate-limited (`too_many_attempts`), and every attempt is
   written to `audit_logs`.
 
@@ -27,9 +30,10 @@ users cannot open it; business owners cannot log into it).
 | Settings | `GET /api/office4/settings` | platform-level settings |
 | Account | `POST /api/office4/me/password` | change own password |
 
-All Office 4 routes require a `platform_admin` session **and** a verified MFA
-challenge; business sessions receive `403 forbidden` even if the route path is
-known (verified by tests — the API is not merely hidden).
+All Office 4 routes require a `platform_admin` session — and, when MFA is
+enabled for the account, one that passed the MFA challenge; business
+sessions receive `403 forbidden` even if the route path is known (verified
+by tests — the API is not merely hidden).
 
 ## Module gating
 

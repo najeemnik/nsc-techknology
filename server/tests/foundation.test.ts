@@ -173,7 +173,7 @@ describe('Office 4 access control', () => {
 
 describe('administrative MFA hardening', () => {
   it('refuses Office 4 login when the admin has no enrolled TOTP secret', async () => {
-    getDb().prepare(`UPDATE users SET mfa_secret = NULL, mfa_enabled = 0 WHERE email='admin@office4.local'`).run();
+    getDb().prepare(`UPDATE users SET mfa_secret = NULL WHERE email='admin@office4.local'`).run();
     const res = await request(app)
       .post('/api/auth/office4/login')
       .send({ email: 'admin@office4.local', password: 'AdminPass1' });
@@ -182,6 +182,21 @@ describe('administrative MFA hardening', () => {
     // No session was created: Office 4 stays closed.
     const overview = await request(app).get('/api/office4/overview');
     expect(overview.status).toBe(401);
+  });
+
+  it('allows password-only Office 4 login when MFA is disabled for the account', async () => {
+    getDb().prepare(`UPDATE users SET mfa_enabled = 0 WHERE email='admin@office4.local'`).run();
+    const login = await request(app)
+      .post('/api/auth/office4/login')
+      .send({ email: 'admin@office4.local', password: 'AdminPass1' });
+    expect(login.status).toBe(200);
+    expect(login.body.mfaRequired).toBeUndefined();
+    expect(login.body.user.email).toBe('admin@office4.local');
+    // The session is fully verified, so Office 4 routes open without a code.
+    const overview = await request(app)
+      .get('/api/office4/overview')
+      .set('Cookie', getCookie(login));
+    expect(overview.status).toBe(200);
   });
 
   it('locks MFA verification after 5 wrong codes (brute-force protection)', async () => {

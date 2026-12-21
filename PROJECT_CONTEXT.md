@@ -334,7 +334,7 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   **Developer: Ahmad Najeem Nik** · version `0.1.0` (root `package.json`).
 - **Gate**: **READY FOR RELEASE** — all gate criteria verified; residual
   risks listed in `docs/RELEASE_CHECKLIST.md` (no fabricated zeros).
-- **Tests**: **298/298 across24 files** (incl. Phase10 master-e2e + release-gate accounting
+- **Tests**: **299/299 across24 files** (incl. Phase10 master-e2e + optional-MFA login + release-gate accounting
   invariants, security regression, backup/restore drill, performance smokes);
   typecheck0 ×2; `vite build` ok; i18n382 keys ×3 parity.
 - **New this phase**: `server/src/backup.ts` (encrypted snapshots, verify,

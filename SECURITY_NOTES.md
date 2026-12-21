@@ -392,7 +392,7 @@ never the vulnerable parsing path) — documented in
 dependencies were added in Phase 10.
 
 **Retest:** all of the above re-executed in this pass with the results
-shown; the298-test suite (which includes the SQL-injection,
+shown; the299-test suite (which includes the SQL-injection,
 XSS, session, tenant-isolation, mass-assignment, and penetration
 suites) is green. Residual risk: runtime scanning of a deployed
 instance (WAF, TLS configuration, real device browsers) is outside

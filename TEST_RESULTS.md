@@ -468,7 +468,7 @@ safety, mobile compatibility, data privacy) has an executed test.
 
 ## Phase 9 — Final test results
 
-**Full suite:298 passed /0 failed /0 skipped across24 files** (vitest
+**Full suite:299 passed /0 failed /0 skipped across24 files** (vitest
 **4.1.12**, sequential, `npm test`). Typecheck0 (server + client);
 `vite build` ok.
 
@@ -525,3 +525,15 @@ corrections during authoring (seed pointed at the unserved `preview.db`
 instead of the live `nsc.db`; grant PUT returns200 not201; lock-test sale
 needed purchased stock). Fixed before the run above; nothing in `src/`
 changed this phase.
+
+
+---
+
+## Post-Phase 10 — optional Office 4 MFA + timezone-stable alert tests
+
+| Change | Tests | Result |
+| --- | --- | --- |
+| Office 4 login now honours `mfa_enabled`: `needsMfa = platform_admin && mfa_enabled === 1` (seeded default stays `1`; preview account set to `0` for password-only sign-in) | `foundation.test.ts` +1 (`allows password-only Office 4 login when MFA is disabled for the account`); the `mfa_not_enrolled` hardening test now keeps `mfa_enabled = 1` so coverage is unchanged | PASS |
+| Fixed day-boundary flakiness: the alerts job compares rows to the **Asia/Kabul** business date while three tests stamped rows with the **UTC** clock — they failed only between 19:30–24:00 UTC | `automation.test.ts` ×2 (suspicious-login, below-cost) and `backup.test.ts` ×1 (failed backup) now pin both the row dates and the job `at` to one fixed instant | PASS (verified inside the previously failing window) |
+
+**Final:** `npm test` → **299/299 across24 files**, typecheck server0 + client0.

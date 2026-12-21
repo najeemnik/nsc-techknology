@@ -8,8 +8,10 @@ Base URL: same origin as the app — `/api/...`. All responses are JSON
 - `POST /api/auth/owner/login` `{email, password}` → sets `nsc_session`
   cookie (**HttpOnly, SameSite=Lax, Secure when `COOKIE_SECURE=true`**,
   Max-Age = session TTL). Business portal: owner/manager/staff.
-- `POST /api/auth/office4/login` → same, but `platform_admin` **requires a
-  second step**: `POST /api/auth/office4/mfa` `{code}` (TOTP).
+- `POST /api/auth/office4/login` → same; `platform_admin` **requires a
+  second step when MFA is enabled** (`mfa_enabled = 1`, the default):
+  `POST /api/auth/office4/mfa` `{code}` (TOTP). With MFA disabled the
+  response is `{user}` directly.
 - `GET /api/auth/me` → current user (401 if no/invalid session).
 - `POST /api/auth/logout` → revokes the session and clears the cookie.
 - `POST /api/auth/forgot-password` `{email}` → always `{ok:true}`
@@ -25,7 +27,8 @@ expiry-enforced. Failed logins are rate-limited per email
 ## Conventions
 
 - Roles: `owner` ⊃ `manager` ⊃ `staff`; platform routes require
-  `platform_admin` + MFA. Wrong role → `403 {error:'forbidden'}`; no session
+  `platform_admin` (+ MFA when enabled for the account). Wrong role →
+  `403 {error:'forbidden'}`; no session
   → `401 {error:'unauthenticated'}`.
 - Modules: disabled → `403 module_disabled`, provisioning → `503
   module_unavailable`.
@@ -97,4 +100,4 @@ expiry-enforced. Failed logins are rate-limited per email
 - Cross-tenant access is tested per module (IDOR returns 401/404, never data).
 
 *Generated for the Phase 9 release; every behaviour above is covered by the
-automated suite (`npm test`, 298 tests).*
+automated suite (`npm test`, 299 tests).*

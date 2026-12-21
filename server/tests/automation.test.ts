@@ -359,14 +359,16 @@ describe('alerts', () => {
     const t1 = db.prepare(`SELECT id FROM tenants WHERE slug='t1'`).get() as { id: number };
     for (let i = 0; i < 3; i++) {
       db.prepare(
-        `INSERT INTO audit_logs (tenant_id, user_id, action, entity, entity_id, details, ip)
-         VALUES (?, NULL, 'auth.login_failed.owner', 'user', NULL, ?, '10.0.0.9')`,
+        `INSERT INTO audit_logs (tenant_id, user_id, action, entity, entity_id, details, ip, created_at)
+         VALUES (?, NULL, 'auth.login_failed.owner', 'user', NULL, ?, '10.0.0.9', '2026-12-15 12:00:00')`,
       ).run(t1.id, JSON.stringify({ email: 'victim@t1.local' }));
     }
-    await runJob('alerts', new Date().toISOString(), c);
+    // Fixed instant: UTC-stored rows and the Asia/Kabul business date of `at`
+    // must land on the same calendar day regardless of when the suite runs.
+    await runJob('alerts', '2026-12-15T12:00:00.000Z', c);
     expect(countNotifications('suspicious_login')).toBe(1);
     // same day rerun → no duplicate
-    await runJob('alerts', new Date().toISOString(), c);
+    await runJob('alerts', '2026-12-15T12:00:00.000Z', c);
     expect(countNotifications('suspicious_login')).toBe(1);
   });
 
@@ -383,13 +385,15 @@ describe('alerts', () => {
       .post('/api/sales')
       .set('Cookie', c)
       .send({
-        date: new Date().toISOString().slice(0, 10),
+        date: '2026-12-15',
         customerId: sup2.body.id,
         paymentMode: 'cash',
         lines: [{ productId: pid, quantity: 2, unitPrice: '50' }], // revenue100 < cost160
       });
     expect(sale.status).toBe(201);
-    await runJob('alerts', new Date().toISOString(), c);
+    // Fixed instant: the sale date and the Asia/Kabul business date of `at`
+    // must match no matter when the suite runs.
+    await runJob('alerts', '2026-12-15T12:00:00.000Z', c);
     expect(countNotifications('below_cost')).toBe(1);
   });
 });

@@ -702,3 +702,23 @@ static UI audits stand).
 `npm run build` ok, `npm audit --omit=dev` unchanged (1 high — xlsx,
 no fix available, write-only usage). **No `src/` changes in Phase 10**
 — only the new test file and documentation.
+
+
+---
+
+## Post-Phase 10 — login simplification + test-stability fixes
+
+- **Office 4 MFA is now flag-controlled** (`server/src/routes/auth.ts`):
+  `needsMfa = role === 'platform_admin' && mfa_enabled === 1`. The seeded
+  default (`1`) keeps the mandatory-TOTP behaviour covered by the existing
+  suites; setting `mfa_enabled = 0` on an account yields a plain
+  email+password Office 4 login (session created already verified, so no
+  route behaviour changes). Docs updated (`ADMIN_GUIDE`, `API.md`).
+  Preview account `admin4@preview.local` ships with MFA disabled; re-enable
+  with `UPDATE users SET mfa_enabled = 1` (secret is still stored).
+- **Timezone-flaky alert tests fixed** (3 tests): the alerts job uses the
+  business time zone (default `Asia/Kabul`, UTC+4:30) while the tests
+  stamped rows with the UTC clock — failures appeared only after 19:30 UTC.
+  Row dates and job instants are now pinned to the same fixed timestamp.
+- Regression: `npm test` **299/299 ×24**, typecheck0 ×2, run inside the
+  previously failing time window.
