@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type ApiUser, type DesignConfig } from './api';
 import { applyLang, getInitialLang, makeT, type Lang } from './i18n';
 import { applyDesignCss, resolveLogo } from './design';
-import { LoginPage } from './pages/LoginPage';
-import { ForgotPasswordPage } from './pages/ForgotPassword';
 import { OwnerPanel } from './pages/OwnerPanel';
 import { Office4Dashboard } from './pages/Office4Panel';
 import { Office4Businesses } from './pages/Office4Businesses';
@@ -94,6 +92,9 @@ export default function App() {
       .catch(() => setOwnerDesign(null));
   }, []);
 
+  // No login screens exist: after sign-out or session expiry, reload the page.
+  // The preview portal signs the user back in automatically and lands on the
+  // dashboards; a bare load without any session shows the neutral notice below.
   const signOut = useCallback(() => {
     api
       .logout()
@@ -101,26 +102,29 @@ export default function App() {
       .finally(() => {
         setUser(null);
         setOwnerDesign(null);
-        navigate('/');
+        window.location.reload();
       });
-  }, [navigate]);
+  }, []);
 
   const onSessionExpired = useCallback(() => {
     setUser(null);
     setOwnerDesign(null);
-    navigate('/');
-  }, [navigate]);
+    window.location.reload();
+  }, []);
 
   const authed = user !== null;
   const isOwnerRole = user !== null && user.role !== 'platform_admin';
 
-  // Server-side protected routes mirrored client-side for UX; the API enforces them too.
+  // Server-side protected routes mirrored client-side for UX; the API enforces
+  // them too. Login pages no longer exist: stale login URLs land on the
+  // dashboards, and unauthenticated loads show the neutral notice instead of
+  // a sign-in form.
   useEffect(() => {
     if (!booted) return;
-    if (path === '/owner' && !authed) navigate('/');
-    if (path.startsWith('/office4') && path !== '/office4/login' && !authed) navigate('/office4/login');
-    if (path === '/office4/login' && authed)
-      navigate(user!.role === 'platform_admin' ? '/office4/dashboard' : '/owner');
+    if (path === '/forgot-password' || path === '/office4/login') {
+      navigate(!authed ? '/' : isOwnerRole ? '/owner' : '/office4/dashboard');
+      return;
+    }
     if (path === '/office4' && authed) navigate('/office4/dashboard');
     if (path === '/' && authed) navigate(isOwnerRole ? '/owner' : '/office4/dashboard');
   }, [booted, path, authed, isOwnerRole, navigate, user]);
@@ -135,27 +139,8 @@ export default function App() {
 
   const shared = { t, lang, onLang: setLang, theme, onTheme: setTheme, logoSrc };
 
-  if (path === '/forgot-password') {
-    return <ForgotPasswordPage {...shared} onNavigate={navigate} />;
-  }
-
-  if (path === '/office4/login') {
-    return (
-      <LoginPage
-        {...shared}
-        portal="office4"
-        onNavigate={navigate}
-        onAuthenticated={(u) => {
-          setUser(u);
-          setOwnerDesign(null);
-          navigate('/office4/dashboard');
-        }}
-      />
-    );
-  }
-
   if (path.startsWith('/office4')) {
-    if (!authed) return null;
+    if (!authed) return <NoSession t={t} />;
     if (user!.role !== 'platform_admin') {
       return (
         <div className="auth-wrap">
@@ -199,7 +184,7 @@ export default function App() {
   }
 
   if (path === '/owner') {
-    if (!authed) return null;
+    if (!authed) return <NoSession t={t} />;
     if (!isOwnerRole) {
       return (
         <div className="auth-wrap">
@@ -222,17 +207,38 @@ export default function App() {
     );
   }
 
-  // Default public route: Business Owner Login. Deliberately contains no Office 4 link.
+  // Default entry route ('/'): the Owner dashboard. Login screens no longer
+  // exist — previews always arrive with a session (portal silent sign-in);
+  // a session-less load shows a neutral notice instead of a sign-in form.
+  if (!authed) return <NoSession t={t} />;
+  if (!isOwnerRole) {
+    // Platform admin at '/': the effect above routes to the Office 4 dashboard.
+    return (
+      <div className="auth-wrap">
+        <Spinner label={t('loading')} />
+      </div>
+    );
+  }
   return (
-    <LoginPage
+    <OwnerPanel
+      user={user!}
       {...shared}
-      portal="owner"
-      onNavigate={navigate}
-      onAuthenticated={(u) => {
-        setUser(u);
-        navigate('/owner');
-        loadOwnerDesign();
-      }}
+      onSignOut={signOut}
+      onSessionExpired={onSessionExpired}
     />
+  );
+}
+
+/** Shown when the app loads without any session (only possible when it is
+ * opened directly, outside the preview portal). Not a login form — the API
+ * still requires a session for every piece of data. */
+function NoSession({ t }: { t: (k: string) => string }) {
+  return (
+    <div className="auth-wrap">
+      <div className="card auth-card">
+        <h1>{t('appName')}</h1>
+        <p className="subtitle">{t('sessionNotice')}</p>
+      </div>
+    </div>
   );
 }

@@ -70,7 +70,6 @@ export function Office4Design(props: Office4PageProps) {
   }
 
   const nav = office4Nav(path, onNavigate, t);
-  const previewLogo = form.businessLogo || form.appLogo || '/logo-app.png';
 
   return (
     <Shell title={t('navDesign')} nav={nav} {...props}>
@@ -204,62 +203,6 @@ export function Office4Design(props: Office4PageProps) {
               {busy ? t('loading') : t('saveDesign')}
             </button>
           </form>
-        </Section>
-
-        <Section title={t('livePreview')}>
-          <div
-            style={{
-              background: form.loginBackground || 'var(--bg)',
-              borderRadius: 16,
-              padding: '1.5rem 1rem',
-              display: 'grid',
-              placeItems: 'center',
-              minHeight: 300,
-              fontFamily: form.fontFamily === 'Georgia' ? 'Georgia, serif' : form.fontFamily === 'Tahoma' ? 'Tahoma, sans-serif' : undefined,
-            }}
-          >
-            <div
-              style={{
-                background: 'var(--surface)',
-                borderRadius: form.borderRadius,
-                boxShadow: 'var(--shadow)',
-                padding: '1.35rem',
-                width: '100%',
-                maxWidth: 340,
-              }}
-            >
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12 }}>
-                <img src={previewLogo} alt="" style={{ width: 48, height: 48, borderRadius: Math.max(8, form.borderRadius * 0.55), objectFit: 'contain', background: 'var(--surface-2)', padding: 4 }} />
-                <div>
-                  <div style={{ fontWeight: 800 }}>NiK Smart Count</div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{t('appNameFa')}</div>
-                </div>
-              </div>
-              <h3 style={{ margin: '0 0 4px', fontSize: '1.15rem' }}>{t('ownerLoginTitle')}</h3>
-              <p style={{ margin: '0 0 14px', color: 'var(--text-muted)', fontSize: '0.88rem' }}>{t('previewLoginSubtitle')}</p>
-              <div style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 999, padding: '0.6rem 1rem', color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: 10 }}>
-                {t('email')}
-              </div>
-              <div
-                style={{
-                  background: form.primaryColor,
-                  color: '#fff',
-                  borderRadius: 999,
-                  padding: '0.65rem 1rem',
-                  textAlign: 'center',
-                  fontWeight: 700,
-                  fontSize: '0.95rem',
-                }}
-              >
-                {t('signIn')}
-              </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                <div style={{ flex: 1, background: form.primaryColor, opacity: 0.15, borderRadius: form.borderRadius * 0.6, height: 54 }} />
-                <div style={{ flex: 1, background: form.secondaryColor, opacity: 0.5, borderRadius: form.borderRadius * 0.6, height: 54 }} />
-              </div>
-              <div style={{ marginTop: 12, fontSize: '0.8rem', color: 'var(--text-muted)' }}>{t('previewCardT')}</div>
-            </div>
-          </div>
         </Section>
       </div>
     </Shell>

@@ -744,3 +744,24 @@ went wrong" / bounce-to-login). Fix without weakening production auth:
 - Verified live: login → bearer-only `me`/dashboard/businesses/overview
   all200 with **no cookie**; cookie flow still200. Suite **301/301 ×24**,
   typecheck0 ×2. Docs: `API.md`, `SECURITY_NOTES.md`.
+
+## Login UI removed from the client (entry = dashboards)
+
+User directive: no login screen anywhere, in either preview — the entry
+page of both dashboards IS the entry page.
+
+- `client/src/App.tsx`: `/`, `/office4/login` and `/forgot-password`
+  login renders removed; stale login URLs redirect to the dashboards;
+  unauthenticated loads show a neutral notice (`sessionNotice`, en/fa/ps)
+  instead of a sign-in form; sign-out / session-expiry now reloads so the
+  preview portal signs straight back in.
+- Deleted `pages/LoginPage.tsx` and `pages/ForgotPassword.tsx`;
+  `client/src/api.ts` drops `ownerLogin`/`office4Login`/`office4Mfa`/
+  `forgotPassword`/`resetPassword` (server auth API unchanged);
+  Office 4 Design drops the login-card live preview.
+- Server untouched: login/MFA/forgot-password endpoints, `requireAuth`,
+  sessions and rate limits all still enforce — no auth bypass; sessions
+  are established by the preview portal's silent sign-in.
+- Verified: typecheck server0 + client0; suite **301/301 ×24**; vite
+  serves App with0 login references and deleted pages unreachable (SPA
+  fallback only); portal landings → dashboards, watchdog present.

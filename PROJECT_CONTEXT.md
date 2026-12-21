@@ -355,3 +355,10 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   repairs/warranty/payroll/ledger/automation/backups are API-driven — the
   panel ships Overview/Dashboard/Reports/Invoices/About quick-entry flows;
   guides now state this explicitly.
+
+- **Login UI removed (client):** no sign-in/forgot-password screens in
+  either preview; the entry page of both is the dashboard (owner `/owner`,
+  Office 4 `/office4/dashboard`) via the portal's silent sign-in;
+  `/office4/login` and `/forgot-password` redirect to the dashboards;
+  sign-out/session-expiry reloads straight back in. Server auth API and
+  enforcement untouched (suite **301/301 ×24** after the change).

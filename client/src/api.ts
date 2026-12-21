@@ -101,36 +101,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  ownerLogin: (email: string, password: string) =>
-    request<{ user?: ApiUser; mfaRequired?: boolean }>('/api/auth/owner/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
-  office4Login: (email: string, password: string) =>
-    request<{ user?: ApiUser; mfaRequired?: boolean }>('/api/auth/office4/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
-  office4Mfa: (code: string) =>
-    request<{ user: ApiUser }>('/api/auth/office4/mfa', {
-      method: 'POST',
-      body: JSON.stringify({ code }),
-    }),
   logout: () => {
     clearSessionToken();
     return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
   },
   me: () => request<{ user: ApiUser; mfaVerified: boolean }>('/api/auth/me'),
-  forgotPassword: (email: string) =>
-    request<{ ok: boolean }>('/api/auth/forgot-password', {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    }),
-  resetPassword: (token: string, password: string) =>
-    request<{ ok: boolean }>('/api/auth/reset-password', {
-      method: 'POST',
-      body: JSON.stringify({ token, password }),
-    }),
   ownerOverview: () => request<Record<string, unknown>>('/api/owner/overview'),
   office4Overview: () => request<Record<string, unknown>>('/api/office4/overview'),
   ownerDesign: () => request<{ design: DesignConfig; general: Record<string, unknown> }>('/api/owner/design'),

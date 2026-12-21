@@ -1,5 +1,6 @@
 {
   "appName": "NiK Smart Count",
+  "sessionNotice": "نشست فعالی وجود ندارد. برنامه را از طریق پورتال پیش‌نمایش باز کنید تا به‌صورت خودکار وارد شوید.",
   "appNameFa": "حسابی هوشمند نیک",
   "ownerLoginTitle": "ورود مالک کسب‌وکار",
   "ownerLoginSubtitle": "وارد پنل دوکان خود شوید",

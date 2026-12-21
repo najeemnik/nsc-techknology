@@ -420,3 +420,20 @@ this sandbox — see the final report's environment limitations.
 - **Tests:** `foundation.test.ts` — token issued outside production;
   owner overview and Office 4 MFA + dashboard fully usable with bearer
   only (no cookie); cookie flow re-verified alongside.
+
+## Login screens removed — server auth unchanged (no bypass)
+
+- **Removed (client only):** login/forgot-password pages, their routes,
+  and the client API wrappers (`ownerLogin`, `office4Login`,
+  `office4Mfa`, `forgotPassword`, `resetPassword`). The app no longer
+  renders a sign-in form anywhere, including after logout.
+- **Unchanged (server):** login/MFA/forgot-password endpoints,
+  `requireAuth` on every protected route, hashed session lookup, cookie
+  flags, login rate limiting, audit logging. Every API response still
+  requires a valid session — removing the UI does not grant access.
+- **How sessions are established:** previews use the portal's silent
+  sign-in (real, revocable, audited sessions; credentials only in the
+  portal process environment). A bare load without a session shows a
+  neutral notice (`sessionNotice`) with no data.
+- **Verified:** full suite **301/301 ×24** after the removal; typecheck
+  0 + 0; served app contains no login component code.

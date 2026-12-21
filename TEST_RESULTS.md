@@ -548,3 +548,14 @@ changed this phase.
 | Login/MFA responses include `sessionToken` outside production; `requireAuth`, `/me` and `/office4/mfa` accept `Authorization: Bearer` alongside the cookie (same hashed-session lookup) | `foundation.test.ts` +2: owner overview with bearer only; Office 4 MFA + dashboard with bearer only (cookie flow re-asserted) | PASS |
 
 **Final:** `npm test` → **301/301 across24 files**, typecheck server0 + client0.
+
+## Post login-UI removal regression
+
+| Change | Verification | Result |
+| --- | --- | --- |
+| Login pages/routes/components removed from the client (server auth API untouched) | Full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **301/301 across 24 files** | PASS |
+| Typecheck after removal (App, api.ts, Office4Design, locales) | `tsc -p tsconfig.client.json` + `tsc -p tsconfig.server.json` → **0 + 0 errors** | PASS |
+| No login code reachable in the served app | vite `/src/App.tsx` → 0 `LoginPage`/`ForgotPassword` refs; deleted page URLs serve only the SPA shell (no component) | PASS |
+| Entry pages are the dashboards (portal landings + watchdog injection) | office4 `/office4/login` → landing start `/office4/dashboard`; owner `/` → landing start `/owner`; cookie'd loads return SPA HTML with `data-preview-watchdog` | PASS |
+
+**Final:** `npm test` → **301/301 across 24 files**, typecheck server0 + client0.
