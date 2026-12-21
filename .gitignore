@@ -1,0 +1,11 @@
+node_modules/
+dist-client/
+dist-server/
+data/
+.env
+*.log
+.DS_Store
+backups/
+*.nsbk
+*.restored.db
+*.verify.tmp
