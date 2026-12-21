@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getDb, withTransaction } from '../db.js';
 import { audit } from '../audit.js';
 import {
+  authDisabled,
   createSession,
   findSessionUser,
   generateToken,
@@ -13,6 +14,7 @@ import {
   sessionCookie,
   sessionTokenFrom,
   sessionTokenInBody,
+  syntheticAuth,
   CLEAR_COOKIE,
   type Role,
 } from '../auth.js';
@@ -145,6 +147,11 @@ function attemptLogin(
 export const authRouter = Router();
 
 authRouter.post('/owner/login', (req, res) => {
+  // TEMPORARY (AUTH_DISABLED=1): login services offline — restore by unsetting.
+  if (authDisabled()) {
+    res.status(404).json({ error: 'auth_disabled' });
+    return;
+  }
   const { email, password } = req.body ?? {};
   if (typeof email !== 'string' || typeof password !== 'string') {
     res.status(400).json({ error: 'invalid_request' });
@@ -154,6 +161,11 @@ authRouter.post('/owner/login', (req, res) => {
 });
 
 authRouter.post('/office4/login', (req, res) => {
+  // TEMPORARY (AUTH_DISABLED=1): login services offline.
+  if (authDisabled()) {
+    res.status(404).json({ error: 'auth_disabled' });
+    return;
+  }
   const { email, password } = req.body ?? {};
   if (typeof email !== 'string' || typeof password !== 'string') {
     res.status(400).json({ error: 'invalid_request' });
@@ -163,6 +175,11 @@ authRouter.post('/office4/login', (req, res) => {
 });
 
 authRouter.post('/office4/mfa', (req, res) => {
+  // TEMPORARY (AUTH_DISABLED=1): login services offline.
+  if (authDisabled()) {
+    res.status(404).json({ error: 'auth_disabled' });
+    return;
+  }
   const { code } = req.body ?? {};
   const token = sessionTokenFrom(req.headers);
   const session = token ? findSessionUser(getDb(), token) : null;
@@ -206,6 +223,12 @@ authRouter.post('/logout', requireAuth, (req: AuthedRequest, res) => {
 });
 
 authRouter.get('/me', (req, res) => {
+  // TEMPORARY (AUTH_DISABLED=1): no session lookup — report the synthetic identity.
+  if (authDisabled()) {
+    const s = syntheticAuth(getDb());
+    res.json({ user: publicUser(s), mfaVerified: true });
+    return;
+  }
   const token = sessionTokenFrom(req.headers);
   const session = token ? findSessionUser(getDb(), token) : null;
   if (!session) {
@@ -216,6 +239,11 @@ authRouter.get('/me', (req, res) => {
 });
 
 authRouter.post('/forgot-password', (req, res) => {
+  // TEMPORARY (AUTH_DISABLED=1): login services offline.
+  if (authDisabled()) {
+    res.status(404).json({ error: 'auth_disabled' });
+    return;
+  }
   const { email } = req.body ?? {};
   // Always respond generically to prevent account enumeration.
   if (typeof email === 'string') {
@@ -243,6 +271,11 @@ authRouter.post('/forgot-password', (req, res) => {
 });
 
 authRouter.post('/reset-password', (req, res) => {
+  // TEMPORARY (AUTH_DISABLED=1): login services offline.
+  if (authDisabled()) {
+    res.status(404).json({ error: 'auth_disabled' });
+    return;
+  }
   const { token, password } = req.body ?? {};
   if (typeof token !== 'string' || typeof password !== 'string') {
     res.status(400).json({ error: 'invalid_request' });

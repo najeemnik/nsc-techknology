@@ -72,6 +72,6 @@ Secrets live only in `.env` (git-ignored) — never commit real values.
 
 ## Tests
 
-`npm test` runs **301 tests across 24 files** (server API/integration + client),
+`npm test` runs **305 tests across 25 files** (server API/integration + client),
 covering accounting invariants, security, backup/restore, performance smokes,
 PWA/offline, i18n parity, and every business module. See `TEST_RESULTS.md`.

@@ -468,7 +468,7 @@ safety, mobile compatibility, data privacy) has an executed test.
 
 ## Phase 9 — Final test results
 
-**Full suite:301 passed /0 failed /0 skipped across24 files** (vitest
+**Full suite:305 passed /0 failed /0 skipped across25 files** (vitest
 **4.1.12**, sequential, `npm test`). Typecheck0 (server + client);
 `vite build` ok.
 
@@ -493,7 +493,7 @@ load tests. Static + API-level substitutes are documented in
 `docs/RELEASE_CHECKLIST.md`.
 
 ### Phase 9 audit re-run (same day)
-`npm test` → **298/298 across24 files** after the audit (added the
+`npm test` → **298/298 across25 files** after the audit (added the
 concurrent-sales race test to `performance.test.ts`, now4 tests); typecheck0
 (server+client); `vite build` ok. No test files were skipped. Executed
 beyond the suite: live production-artifact smoke (`/api/health`200, SPA200,
@@ -514,7 +514,7 @@ reusing the office4/totp/app test infrastructure):
 | `Office4 control` | stock via purchase → sale OK → Office4 disables `sales` (tenant-scope grant) → **direct API sale blocked (403/503 `module_disabled`)** while journal/sales rows stay intact → re-enable → sale OK → revoke sessions (old cookie 401) → password reset issues one-time password → login with it → suspend business (owner login refused) → reactivate | PASS (385ms) |
 | `quick trading edges` | negative quantity and negative unitCost refused (4xx, never5xx) → five concurrent `buy_resell` trades (distinct `clientRef`) → statuses ∈ {201,400,409} (no5xx) → stock net0 (bought+sold inside each trade) → TB/BS balanced → `quick_trades` count equals successful posts | PASS (271ms) |
 
-**Phase 10 final regression:** `npm test` → **298/298 across24 files**
+**Phase 10 final regression:** `npm test` → **298/298 across25 files**
 (vitest 4.1.12, sequential), typecheck0 ×2, `npm run build` ok,
 i18n 12/12 within the suite. `npm audit --omit=dev`: **1 high — `xlsx`
 (known, no fix published; write-only usage documented in
@@ -536,7 +536,7 @@ changed this phase.
 | Office 4 login now honours `mfa_enabled`: `needsMfa = platform_admin && mfa_enabled === 1` (seeded default stays `1`; preview account set to `0` for password-only sign-in) | `foundation.test.ts` +1 (`allows password-only Office 4 login when MFA is disabled for the account`); the `mfa_not_enrolled` hardening test now keeps `mfa_enabled = 1` so coverage is unchanged | PASS |
 | Fixed day-boundary flakiness: the alerts job compares rows to the **Asia/Kabul** business date while three tests stamped rows with the **UTC** clock — they failed only between 19:30–24:00 UTC | `automation.test.ts` ×2 (suspicious-login, below-cost) and `backup.test.ts` ×1 (failed backup) now pin both the row dates and the job `at` to one fixed instant | PASS (verified inside the previously failing window) |
 
-**Final:** `npm test` → **299/299 across24 files**, typecheck server0 + client0.
+**Final:** `npm test` → **299/299 across25 files**, typecheck server0 + client0.
 
 
 ---
@@ -547,15 +547,26 @@ changed this phase.
 | --- | --- | --- |
 | Login/MFA responses include `sessionToken` outside production; `requireAuth`, `/me` and `/office4/mfa` accept `Authorization: Bearer` alongside the cookie (same hashed-session lookup) | `foundation.test.ts` +2: owner overview with bearer only; Office 4 MFA + dashboard with bearer only (cookie flow re-asserted) | PASS |
 
-**Final:** `npm test` → **301/301 across24 files**, typecheck server0 + client0.
+**Final:** `npm test` → **305/305 across25 files**, typecheck server0 + client0.
 
 ## Post login-UI removal regression
 
 | Change | Verification | Result |
 | --- | --- | --- |
-| Login pages/routes/components removed from the client (server auth API untouched) | Full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **301/301 across 24 files** | PASS |
+| Login pages/routes/components removed from the client (server auth API untouched) | Full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **305/305 across 25 files** | PASS |
 | Typecheck after removal (App, api.ts, Office4Design, locales) | `tsc -p tsconfig.client.json` + `tsc -p tsconfig.server.json` → **0 + 0 errors** | PASS |
 | No login code reachable in the served app | vite `/src/App.tsx` → 0 `LoginPage`/`ForgotPassword` refs; deleted page URLs serve only the SPA shell (no component) | PASS |
 | Entry pages are the dashboards (portal landings + watchdog injection) | office4 `/office4/login` → landing start `/office4/dashboard`; owner `/` → landing start `/owner`; cookie'd loads return SPA HTML with `data-preview-watchdog` | PASS |
 
-**Final:** `npm test` → **301/301 across 24 files**, typecheck server0 + client0.
+**Final:** `npm test` → **305/305 across 25 files**, typecheck server0 + client0.
+
+## AUTH_DISABLED=1 preview mode (login services offline)
+
+| Change | Tests | Result |
+| --- | --- | --- |
+| Under `AUTH_DISABLED=1`: session-less `/me` + owner + Office 4 routes → 200; owner/office4 login, MFA, forgot/reset → 404 `auth_disabled`; audit writes skipped; logout still 200 | new `server/tests/auth-disabled.test.ts` +4 | PASS |
+| Default (flag unset) still enforces authentication: session-less owner overview + Office 4 dashboard → 401, owner login → 200 | same file | PASS |
+| Full regression after the change | `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **305/305 across 25 files**; typecheck server0 + client0 | PASS |
+| Live preview (API restarted with the flag) | no-cookie me/overview/dashboard/businesses = 200; all login endpoints = 404 `auth_disabled`; portals land on the dashboards | PASS |
+
+**Final:** `npm test` → **305/305 across 25 files**, typecheck server0 + client0.

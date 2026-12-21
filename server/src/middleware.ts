@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { getDb } from './db.js';
-import { findSessionUser, sessionTokenFrom, type Role, type SessionUser } from './auth.js';
+import { authDisabled, findSessionUser, sessionTokenFrom, syntheticAuth, type Role, type SessionUser } from './auth.js';
 
 export interface AuthedRequest extends Request {
   auth?: SessionUser & { sessionId: number; mfaVerified: boolean };
@@ -14,6 +14,12 @@ export function clientIp(req: Request): string | null {
 
 /** Server-side session authentication. Rejects missing/expired/revoked sessions. */
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
+  // TEMPORARY (AUTH_DISABLED=1): no session lookup — admit the synthetic identity.
+  if (authDisabled()) {
+    req.auth = syntheticAuth(getDb());
+    next();
+    return;
+  }
   const token = sessionTokenFrom(req.headers);
   if (!token) {
     res.status(401).json({ error: 'unauthenticated' });
@@ -38,6 +44,11 @@ export function requireRole(...roles: Role[]) {
   return (req: AuthedRequest, res: Response, next: NextFunction): void => {
     if (!req.auth) {
       res.status(401).json({ error: 'unauthenticated' });
+      return;
+    }
+    // TEMPORARY (AUTH_DISABLED=1): role gates are offline.
+    if (authDisabled()) {
+      next();
       return;
     }
     if (!roles.includes(req.auth.role)) {

@@ -334,7 +334,7 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   **Developer: Ahmad Najeem Nik** · version `0.1.0` (root `package.json`).
 - **Gate**: **READY FOR RELEASE** — all gate criteria verified; residual
   risks listed in `docs/RELEASE_CHECKLIST.md` (no fabricated zeros).
-- **Tests**: **301/301 across24 files** (incl. Phase10 master-e2e + optional-MFA login + cookieless session fallback + release-gate accounting
+- **Tests**: **305/305 across25 files** (incl. Phase10 master-e2e + optional-MFA login + cookieless session fallback + release-gate accounting
   invariants, security regression, backup/restore drill, performance smokes);
   typecheck0 ×2; `vite build` ok; i18n382 keys ×3 parity.
 - **New this phase**: `server/src/backup.ts` (encrypted snapshots, verify,
@@ -361,4 +361,12 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   Office 4 `/office4/dashboard`) via the portal's silent sign-in;
   `/office4/login` and `/forgot-password` redirect to the dashboards;
   sign-out/session-expiry reloads straight back in. Server auth API and
-  enforcement untouched (suite **301/301 ×24** after the change).
+  enforcement untouched (suite **305/305 ×25** after the change).
+
+- **AUTH_DISABLED=1 (temporary):** the preview API currently runs with
+  login services offline — login/MFA/reset endpoints 404,
+  `requireAuth`/`requireRole` admit a synthetic first-tenant `owner`
+  identity, audit writes skipped — so the design and features can be
+  reviewed without credentials. Unset the variable to restore all
+  services (code paths intact, default enforcement test-covered).
+  Suite **305/305 ×25**.

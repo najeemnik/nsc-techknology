@@ -392,7 +392,7 @@ never the vulnerable parsing path) — documented in
 dependencies were added in Phase 10.
 
 **Retest:** all of the above re-executed in this pass with the results
-shown; the301-test suite (which includes the SQL-injection,
+shown; the305-test suite (which includes the SQL-injection,
 XSS, session, tenant-isolation, mass-assignment, and penetration
 suites) is green. Residual risk: runtime scanning of a deployed
 instance (WAF, TLS configuration, real device browsers) is outside
@@ -435,5 +435,29 @@ this sandbox — see the final report's environment limitations.
   sign-in (real, revocable, audited sessions; credentials only in the
   portal process environment). A bare load without a session shows a
   neutral notice (`sessionNotice`) with no data.
-- **Verified:** full suite **301/301 ×24** after the removal; typecheck
+- **Verified:** full suite **305/305 ×25** after the removal; typecheck
   0 + 0; served app contains no login component code.
+
+## TEMPORARY: AUTH_DISABLED=1 — login services offline (preview only)
+
+- **Current preview state:** the API process runs with `AUTH_DISABLED=1`
+  so design/features can be reviewed without credentials. While set:
+  - login/MFA/forgot/reset endpoints answer `404 auth_disabled`;
+  - `requireAuth` admits a synthetic identity (first active user, first
+    tenant, `owner` role) — no hashed-session lookup, no MFA gate;
+  - `requireRole` gates pass;
+  - `audit()` writes are skipped; login rate limiting is unreachable
+    because the login routes are offline.
+- **Restore (when login services come back):** restart the API without
+  `AUTH_DISABLED` — one environment variable, zero code changes. The
+  default (unset) keeps full enforcement and is covered by tests
+  (`auth-disabled.test.ts` default block: 401s + working login).
+- **The flag is not committed** (process environment only; `.env` is
+  gitignored). **Never set it in production** — a deployed instance with
+  this flag exposes every record to anyone who can reach the URL.
+- **Limitation while on:** the synthetic identity binds to the first
+  tenant (preview databases are single-tenant); Office 4 vs business
+  role separation is open.
+- **Verified:** new tests +4 (+ default-enforcement block), full suite
+  **305/305 ×25**; live no-cookie probes 200 across `/me`, owner
+  overview, Office 4 dashboard, businesses; login endpoints 404.

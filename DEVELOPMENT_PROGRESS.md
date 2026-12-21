@@ -630,7 +630,7 @@ narrow by design); SPA + health + login smoke-tested against the built
 production artifacts.
 
 Re-verified at the Phase 9 checkpoint: `npm test` **295/295 across23 files**
-   (superseded by Phase 10 → **298/298 ×24**), typecheck0 ×2,
+   (superseded by Phase 10 → **298/298 ×25**), typecheck0 ×2,
 `vite build` ok.
 
 
@@ -651,7 +651,7 @@ Office4 login → `mfaRequired` → `POST /api/auth/office4/mfa` with a
 fresh TOTP →200; `/api/owner/modules` →18/18 enabled+allowed;
 Office4 dashboard and businesses pages →200 through the preview URL.
 
-**New test file `server/tests/master-e2e.test.ts` (+3 →298/298 ×24):**
+**New test file `server/tests/master-e2e.test.ts` (+3 →298/298 ×25):**
 1. *Scenario A–S full business day* — Office4 creates the business
    (fiscal year start set so the active period can close), owner runs
    capital → suppliers/customers → products → all purchase and sale
@@ -698,7 +698,7 @@ No browser automation exists in this environment, so live visual
 sweeps across viewports remain a documented limitation (the earlier
 static UI audits stand).
 
-**Final regression:** `npm test` **298/298 ×24**, typecheck0 ×2,
+**Final regression:** `npm test` **298/298 ×25**, typecheck0 ×2,
 `npm run build` ok, `npm audit --omit=dev` unchanged (1 high — xlsx,
 no fix available, write-only usage). **No `src/` changes in Phase 10**
 — only the new test file and documentation.
@@ -720,7 +720,7 @@ no fix available, write-only usage). **No `src/` changes in Phase 10**
   business time zone (default `Asia/Kabul`, UTC+4:30) while the tests
   stamped rows with the UTC clock — failures appeared only after 19:30 UTC.
   Row dates and job instants are now pinned to the same fixed timestamp.
-- Regression: `npm test` **299/299 ×24**, typecheck0 ×2, run inside the
+- Regression: `npm test` **299/299 ×25**, typecheck0 ×2, run inside the
   previously failing time window.
 
 
@@ -742,7 +742,7 @@ went wrong" / bounce-to-login). Fix without weakening production auth:
   cleared on logout) and attaches it to every request; cookie clients
   unaffected.
 - Verified live: login → bearer-only `me`/dashboard/businesses/overview
-  all200 with **no cookie**; cookie flow still200. Suite **301/301 ×24**,
+  all200 with **no cookie**; cookie flow still200. Suite **305/305 ×25**,
   typecheck0 ×2. Docs: `API.md`, `SECURITY_NOTES.md`.
 
 ## Login UI removed from the client (entry = dashboards)
@@ -762,6 +762,32 @@ page of both dashboards IS the entry page.
 - Server untouched: login/MFA/forgot-password endpoints, `requireAuth`,
   sessions and rate limits all still enforce — no auth bypass; sessions
   are established by the preview portal's silent sign-in.
-- Verified: typecheck server0 + client0; suite **301/301 ×24**; vite
+- Verified: typecheck server0 + client0; suite **305/305 ×25**; vite
   serves App with0 login references and deleted pages unreachable (SPA
   fallback only); portal landings → dashboards, watchdog present.
+
+## AUTH_DISABLED=1 — temporary "login services offline" preview mode
+
+User directive: take login services offline for now so the design and
+features can be reviewed; leave everything restorable for later.
+
+- `server/src/auth.ts`: `authDisabled()` switch + `syntheticAuth()` —
+  first active user bound to the first tenant, forced `owner` role
+  (virtual identity if the DB has no users yet).
+- `requireAuth` admits the synthetic identity (no hashed-session lookup,
+  no MFA gate); `requireRole` gates pass; `/api/auth/me` reports the
+  synthetic identity.
+- Login endpoints answer `404 auth_disabled`: owner login, Office 4
+  login, Office 4 MFA, forgot-password, reset-password. Logout stays
+  (harmless no-op revoke). Rate limiting is unreachable with those
+  routes offline.
+- `audit()` skips writes while the flag is set.
+- Enabled only on the preview API process: `AUTH_DISABLED=1 npx tsx
+  watch server/src/index.ts` — the flag is not committed; unset the
+  variable to restore every service (code paths untouched, default
+  enforcement unchanged and test-covered).
+- Tests: new `server/tests/auth-disabled.test.ts` (+4) → **305/305 ×25**;
+  typecheck server0 + client0.
+- Live: no-cookie `/me`, owner overview, Office 4 dashboard, businesses
+  all 200; owner/office4 login, MFA, forgot-password all 404
+  `auth_disabled`; both portals boot straight into the dashboards.

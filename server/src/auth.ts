@@ -163,3 +163,50 @@ export function sessionCookie(token: string): string {
 }
 
 export const CLEAR_COOKIE = `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`;
+
+
+/** TEMPORARY preview switch (AUTH_DISABLED=1): every login service is offline —
+ *  login/MFA/reset endpoints answer 404, `requireAuth`/`requireRole` admit a
+ *  synthetic identity instead of looking up hashed sessions, login rate limiting
+ *  is unreachable, and audit writes are skipped — so the design and features can
+ *  be reviewed without credentials. Unset the variable to restore everything;
+ *  never set it in production. */
+export function authDisabled(): boolean {
+  return process.env.AUTH_DISABLED === '1';
+}
+
+/** Identity used while `authDisabled()`: the first active user bound to the
+ *  first tenant (preview databases are single-tenant), forced to the `owner`
+ *  role so tenant module/role gates resolve fully. Falls back to a virtual
+ *  identity so an empty database still boots. */
+export function syntheticAuth(db: Db): SessionUser & { sessionId: number; mfaVerified: boolean } {
+  const u = db
+    .prepare(
+      `SELECT id, tenant_id, email, status FROM users
+       WHERE status = 'active' ORDER BY id LIMIT 1`,
+    )
+    .get() as { id: number; tenant_id: number | null; email: string; status: string } | undefined;
+  const t = db.prepare(`SELECT id FROM tenants ORDER BY id LIMIT 1`).get() as { id: number } | undefined;
+  if (u) {
+    return {
+      sessionId: 0,
+      mfaVerified: true,
+      id: u.id,
+      tenantId: u.tenant_id ?? t?.id ?? null,
+      email: u.email,
+      role: 'owner',
+      status: u.status,
+      mfaEnabled: false,
+    };
+  }
+  return {
+    sessionId: 0,
+    mfaVerified: true,
+    id: 0,
+    tenantId: t?.id ?? null,
+    email: 'preview@local',
+    role: 'owner',
+    status: 'active',
+    mfaEnabled: false,
+  };
+}
