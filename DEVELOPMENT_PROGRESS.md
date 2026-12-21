@@ -499,3 +499,26 @@ handler added to `app.ts` (thrown domain errors were rendering as HTML).
 
 Verification: `npm run typecheck`0 (server+client), `vite build` ok,
 **`npm test` →272/272 across19 files**.
+
+### Phase 8 audit (post-completion review, same day)
+
+Requirements re-checked against the implementation (not the report). Fixes:
+1. **Missing i18n key `error`** — `AboutTab` LinkedIn-save failure called
+   `t('error')`, which fell back to the literal key in the UI → added the key
+   to all three locales (en/fa/ps,382 keys, parity intact).
+2. **iOS/iPadOS installability gap** — `index.html` had the apple web-app meta
+   tags but no `apple-touch-icon` → added (`/logo-app.png`) so home-screen
+   installs get a real icon instead of a page screenshot.
+3. Dead scratch lines removed from `automation.test.ts` rentSetup.
+
+Verified present (no change needed): scheduler ticker + persistent state,
+Thursday summary + dedupe, rent −7d/twice-daily/stop-after-payment, salary,
+all7 alert types, announcement fan-out incl. re-activation, business time-zone
+driving, BI actual/estimate labels + GET-only assistant, sync idempotency/
+409/role gates, sw.js network-only `/api` guard + update/push/sync handlers,
+OfflineQueue states + same-key retries, offline draft non-confirmation, About
+fixed facts + empty-until-configured LinkedIn, event wiring
+(`pwa-update-ready`/`pwa-updated`/`sync-flush`), rent defaults08:00/17:00.
+
+Re-verified: `npm test` **272/272 (19 files)**, typecheck0 (server+client),
+`vite build` ok.

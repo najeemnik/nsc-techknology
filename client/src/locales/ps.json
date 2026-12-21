@@ -379,5 +379,6 @@
   "notificationsMarkAll": "ټول ورک شوي په نښه کول",
   "notificationsUnread": "نه ورک شوی",
   "pwaUpdateAvailable": "نوی نسخه چمتو دی",
-  "pwaReload": "بیا پورته کول"
+  "pwaReload": "بیا پورته کول",
+  "error": "ستونزه به شو. مهرباني ویرا کړئ بیا هڅار وکړئ."
 }

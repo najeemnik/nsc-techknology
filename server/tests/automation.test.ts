@@ -279,10 +279,6 @@ describe('rent and salary reminders', () => {
     expect(accounts.status).toBe(200);
     const expense = (accounts.body.accounts as { code: string; type: string }[]).find((a) => a.type === 'expense');
     expect(expense).toBeTruthy();
-    const existing = (
-      accounts.body.categories as { id: number; name: string }[] | undefined
-    );
-    void existing;
     const cats = await request(app).get('/api/accounting/expense-categories').set('Cookie', cookie);
     expect(cats.status).toBe(200);
     const rent = (cats.body.categories as { id: number; name: string }[]).find((c) =>

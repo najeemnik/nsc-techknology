@@ -455,3 +455,11 @@ example now `notifications`, `total - 16`).
   dashboard unavailable count = total−18,503 guard test now flips a module to
   `unavailable` temporarily instead of relying on a not-yet-shipped module.
 - Unchanged suites (invoices13, reports13, trading14, purchases14, …) all green.
+
+### Phase 8 audit re-run (same day)
+`npm test` → **272/272 across19 files** after audit fixes (missing `error`
+i18n key ×3, `apple-touch-icon`, test dead-code cleanup); typecheck0
+(server+client); `vite build` ok. No test files were skipped — every required
+Phase-8 category (schedules, Thursday, rent cancellation, salary, duplicate
+prevention, PWA installation metadata, offline drafts, synchronization, retry
+safety, mobile compatibility, data privacy) has an executed test.

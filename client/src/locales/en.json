@@ -379,5 +379,6 @@
   "notificationsMarkAll": "Mark all read",
   "notificationsUnread": "unread",
   "pwaUpdateAvailable": "A new version is ready",
-  "pwaReload": "Reload"
+  "pwaReload": "Reload",
+  "error": "Something went wrong. Please try again."
 }

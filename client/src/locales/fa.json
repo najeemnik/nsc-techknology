@@ -379,5 +379,6 @@
   "notificationsMarkAll": "علامت‌گذاری همه به‌عنوان خوانده‌شده",
   "notificationsUnread": "خوانده‌نشده",
   "pwaUpdateAvailable": "نسخه جدید آماده است",
-  "pwaReload": "بارگذاری مجدد"
+  "pwaReload": "بارگذاری مجدد",
+  "error": "خطایی رخ داد. لطفاً دوباره تلاش کنید."
 }
