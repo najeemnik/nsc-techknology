@@ -424,3 +424,34 @@ example now `notifications`, `total - 16`).
   (mixed-account view no longer shows a meaningless running balance);
   **warehouse filter** on stock-aging (default warehouse keeps3980, unknown →0 rows);
   **product filter** on slow-moving (idle product isolated, recently-sold →0 rows).
+
+---
+
+## Phase 8 test results (2026-12-19) — **272/272 across19 files**
+
+- `automation.test.ts` →15 tests: config validation (bad time/days/frequency,
+  incomplete + insecure channel config), **Thursday summary + rerun dedupe**,
+  debt minimum-amount gate, low-stock per-day dedupe, **rent window (−7d),
+  twice-daily delivery, stop-after-payment**, salary before-deadline + stop
+  when paid, suspicious-login (≥3 fails/day) and below-cost alerts, **Office-4
+  announcement fan-out + re-activation dedupe**, tenant/user privacy
+  (cross-tenant + cross-user isolation), delivery channels (local provider
+  hit, disabled → skipped, duplicate → no re-send), BI actual/estimate labels +
+  assistant GET-only/read-only/no-mutation, staff →403.
+- `pwa.test.ts` →14 tests: manifest standalone + **declared icon sizes match
+  real PNG headers** + ≥144px install icon, index.html viewport/theme-color/
+  manifest/apple tags, **sw.js never caches `/api/*`** (guard precedes any
+  cache write), shell precache + SKIP_WAITING/push/click/sync handlers,
+  sync **replay (single sale, identical result)**, **409 conflict applies
+  nothing**, failed-op replay = one record, malformed-key/type →400, staff
+  sales-only (expense →403), operation log privacy, module gate503,
+  About endpoint facts + LinkedIn validation/persistence.
+- `client/tests/offline.test.ts` →7 tests: enqueue pending + unique keys,
+  applied only after explicit ack, network failure keeps pending and **retries
+  with the same idempotency key**, conflict surfaced and not auto-retried,
+  failed → controlled retry, offline → no requests (drafts stay queued),
+  applied audit trail until cleared.
+- `office4.test.ts` updated: shipped list =18/18 (notifications, pwa_offline),
+  dashboard unavailable count = total−18,503 guard test now flips a module to
+  `unavailable` temporarily instead of relying on a not-yet-shipped module.
+- Unchanged suites (invoices13, reports13, trading14, purchases14, …) all green.

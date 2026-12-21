@@ -312,8 +312,9 @@ describe('module control center', () => {
     for (const code of ['accounting', 'sales', 'purchases', 'inventory', 'employees', 'pc_builder', 'reports']) {
       expect(codes).toContain(code);
     }
-    // Phases 3–6 ship the finance core, trade core, sales/trading core, and
-    // business administration (employees, warranty & repair, PC builder).
+    // Phases 3–8 ship the finance core, trade core, sales/trading core,
+    // business administration (employees, warranty & repair, PC builder) and
+    // finally automation/notifications + PWA/offline sync.
     const shipped = [
       'accounting',
       'cash_bank',
@@ -331,6 +332,8 @@ describe('module control center', () => {
       'pc_builder',
       'reports',
       'invoices_pdf',
+      'notifications',
+      'pwa_offline',
     ];
     for (const m of res.body.modules as { code: string; availability: string }[]) {
       if (shipped.includes(m.code)) expect(m.availability).toBe('available');
@@ -460,11 +463,14 @@ describe('module control center', () => {
       return { res, nextCalled };
     };
 
-    // Unavailable module (notifications ships in a later phase) → 503.
+    // Every registry module ships as of Phase 8, so simulate an unavailable
+    // one to prove the 503 guard still works, then restore it.
+    db.prepare(`UPDATE modules SET availability = 'unavailable' WHERE code = 'notifications'`).run();
     const un = run(requireModule('notifications'));
     expect(un.nextCalled).toBe(false);
     expect(un.res.statusCode).toBe(503);
     expect((un.res.body as { error: string }).error).toBe('module_unavailable');
+    db.prepare(`UPDATE modules SET availability = 'available' WHERE code = 'notifications'`).run();
 
     // Make it available but disabled at tenant scope → 403.
     db.prepare(`UPDATE modules SET availability = 'available' WHERE code = 'customers'`).run();
@@ -689,10 +695,10 @@ describe('office 4 dashboard', () => {
     expect(b.businesses.total).toBeGreaterThanOrEqual(1);
     expect(b.users.owners).toBeGreaterThanOrEqual(1);
     expect(b.modules.total).toBeGreaterThanOrEqual(18);
-    // Phases 3–7 enable 16 modules (4 finance + inventory/purchases/suppliers
-    // + sales/returns/trading/customers + employees/warranty_repair/pc_builder
-    // + reports/invoices_pdf); only notifications + pwa_offline stay unavailable.
-    expect(b.modules.unavailable).toBe(b.modules.total - 16);
+    // Phases 3–8 enable all 18 modules (4 finance + inventory/purchases/
+    // suppliers + sales/returns/trading/customers + employees/warranty_repair/
+    // pc_builder + reports/invoices_pdf + notifications/pwa_offline).
+    expect(b.modules.unavailable).toBe(b.modules.total - 18);
     expect(b.failedLogins24h).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(b.recentActivities)).toBe(true);
     expect(b.recentActivities.length).toBeGreaterThanOrEqual(1);

@@ -289,3 +289,39 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
 - General Ledger `balance` column is only computed for a single-account query.
 - Added report filters: UI customer/supplier/warehouse/category/product selects;
   server warehouse (sales, stock-aging) + product/category (slow-moving).
+
+---
+
+## Phase 8 context (2026-12-19)
+
+- **Modules**: all18/18 available — `notifications` + `pwa_offline` now ship
+  (migration010). Office-4 announcement delivery is complete (fan-out on
+  publish/re-activation, dedupe per user).
+- **Automation config**: stored under tenant setting key `automation`
+  (validated by `sanitizeAutomation`); business time zone from `general.timeZone`
+  (default `Asia/Kabul`); scheduler state in `scheduler_state` (persistent,
+  restart-safe), manual runs via `POST /api/automation/run {job?, at?}`
+  (owner, time-travel for tests); production ticker every5min
+  (`SCHEDULER_TICK_MS`, `0` disables).
+- **Jobs**: `customer_debts` (daily/weekly/thursday + min amount),
+  `debt_summary_thursday` (summary time, dow=4), `supplier_reminders`,
+  `interstore_reminders`, `low_stock`, `rent_morning`/`rent_evening`
+  (due−7d window, default08:00/17:00, stops when a paid rent expense exists),
+  `salary_reminders`, `alerts` (warranty, repairs, slow-moving, unusual
+  expense ≥3×30d avg, below-cost via `sale_lines.cogs`, failed backups,
+  ≥3 failed logins/day/email).
+- **Outstanding balances** everywhere = `total_func − paid_func` (the same
+  figure `customers.ts` reports); stock = `stock_levels` (+`stock_layers`
+  value); quick trades are one row per line (`settlement_status`, `trade_date`).
+- **BI**: `/api/bi/{profitability,turnover,dead-stock,purchasing,
+  supplier-prices,trends,cashflow,risk,expense-anomalies}` — every item
+  carries `kind: actual|estimate`; `/api/bi/assistant` GET-only rule-based
+  (`readOnly: true`), no AI provider.
+- **Sync**: `POST /api/sync/operations {idempotencyKey≥8, opType sale|expense,
+  clientId, payload}` → `{replayed, status, result}`; conflict →409
+  `sync_conflict`. Client queue: `client/src/offline.ts` (OfflineQueue).
+- **PWA assets**: `client/public/{manifest.json, sw.js, logo-app.png(512×341),
+  favicon.png(96×64), logo-creator.png(420×496)}`; registration in
+  `main.tsx`; About tab is the fifth/final Owner-Panel nav item; version
+  read from root `package.json` (`0.1.0`).
+- **i18n**:381 keys ×3 (en=fa=ps), +33 Phase-8 keys.

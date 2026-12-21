@@ -300,88 +300,83 @@ expensesRouter.get('/expenses/:id', (req: AuthedRequest, res) => {
   res.json({ expense: serializeExpense(exp, true) });
 });
 
+/**
+ * Create a pending expense (single source for the HTTP route and the PWA
+ * sync queue). Throws AccountingError with the same codes the route returns.
+ */
+export function createExpense(
+  db: ReturnType<typeof getDb>,
+  tenantId: number,
+  userId: number,
+  body: Record<string, unknown>,
+  ip?: string | null,
+): number {
+  const { date, categoryId, amount, currency, registerId, description, kind, dueDate, recurringInterval, notes } =
+    body ?? {};
+  if (typeof date !== 'string' || !DATE_RE.test(date)) throw new AccountingError('invalid_date', 400);
+  const cat = db
+    .prepare('SELECT * FROM expense_categories WHERE id = ? AND tenant_id = ? AND active = 1')
+    .get(Number(categoryId), tenantId) as Record<string, unknown> | undefined;
+  if (!cat) throw new AccountingError('invalid_category', 400);
+  if (typeof amount !== 'string' || !isValidAmount(amount) || decCmp(amount as Dec, '0') <= 0) {
+    throw new AccountingError('invalid_amount', 400);
+  }
+  if (kind !== undefined && !KINDS.includes(kind as string)) throw new AccountingError('invalid_kind', 400);
+  if (typeof description !== 'string' || !description.trim() || description.length > 300) {
+    throw new AccountingError('invalid_description', 400);
+  }
+  if (dueDate !== undefined && dueDate !== null && (typeof dueDate !== 'string' || !DATE_RE.test(dueDate))) {
+    throw new AccountingError('invalid_due_date', 400);
+  }
+  if (recurringInterval !== undefined && !INTERVALS.includes(recurringInterval as string)) {
+    throw new AccountingError('invalid_interval', 400);
+  }
+  const reg =
+    registerId !== undefined && registerId !== null
+      ? (db
+          .prepare('SELECT id, account_id, currency FROM registers WHERE id = ? AND tenant_id = ?')
+          .get(Number(registerId), tenantId) as { id: number; account_id: number; currency: string } | undefined)
+      : defaultCashRegister(db, tenantId);
+  if (!reg) throw new AccountingError('invalid_register', 400);
+  const cur = currency === undefined || currency === null ? reg.currency : (currency as string);
+  if (cur !== reg.currency) throw new AccountingError('currency_mismatch', 400);
+  const info = db
+    .prepare(
+      `INSERT INTO expenses (tenant_id, date, category_id, register_id, amount, currency, description, kind,
+                            due_date, recurring_interval, notes, status, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+    )
+    .run(
+      tenantId,
+      date,
+      Number(cat.id),
+      reg.id,
+      amount,
+      cur,
+      (description as string).trim(),
+      (kind as string) ?? 'operating',
+      (dueDate as string | null) ?? null,
+      (recurringInterval as string) ?? (cat.recurring_interval as string),
+      typeof notes === 'string' && notes.trim() ? notes.trim() : null,
+      userId,
+    );
+  const id = Number(info.lastInsertRowid);
+  audit(db, {
+    tenantId,
+    userId,
+    action: 'accounting.expense_created',
+    entity: 'expense',
+    entityId: id,
+    ip: ip ?? null,
+    details: { amount, categoryId: Number(cat.id), kind: (kind as string) ?? 'operating' },
+  });
+  return id;
+}
+
 expensesRouter.post('/expenses', (req: AuthedRequest, res) => {
   try {
     const db = getDb();
-    const tenantId = tenantOf(req);
-    const { date, categoryId, amount, currency, registerId, description, kind, dueDate, recurringInterval, notes } =
-      req.body ?? {};
-    if (typeof date !== 'string' || !DATE_RE.test(date)) {
-      res.status(400).json({ error: 'invalid_date' });
-      return;
-    }
-    const cat = db
-      .prepare('SELECT * FROM expense_categories WHERE id = ? AND tenant_id = ? AND active = 1')
-      .get(Number(categoryId), tenantId) as Record<string, unknown> | undefined;
-    if (!cat) {
-      res.status(400).json({ error: 'invalid_category' });
-      return;
-    }
-    if (typeof amount !== 'string' || !isValidAmount(amount) || decCmp(amount as Dec, '0') <= 0) {
-      res.status(400).json({ error: 'invalid_amount' });
-      return;
-    }
-    if (kind !== undefined && !KINDS.includes(kind)) {
-      res.status(400).json({ error: 'invalid_kind' });
-      return;
-    }
-    if (typeof description !== 'string' || !description.trim() || description.length > 300) {
-      res.status(400).json({ error: 'invalid_description' });
-      return;
-    }
-    if (dueDate !== undefined && dueDate !== null && (typeof dueDate !== 'string' || !DATE_RE.test(dueDate))) {
-      res.status(400).json({ error: 'invalid_due_date' });
-      return;
-    }
-    if (recurringInterval !== undefined && !INTERVALS.includes(recurringInterval)) {
-      res.status(400).json({ error: 'invalid_interval' });
-      return;
-    }
-    const reg =
-      registerId !== undefined && registerId !== null
-        ? (db
-            .prepare('SELECT id, account_id, currency FROM registers WHERE id = ? AND tenant_id = ?')
-            .get(Number(registerId), tenantId) as { id: number; account_id: number; currency: string } | undefined)
-        : defaultCashRegister(db, tenantId);
-    if (!reg) {
-      res.status(400).json({ error: 'invalid_register' });
-      return;
-    }
-    const cur = currency === undefined || currency === null ? reg.currency : currency;
-    if (cur !== reg.currency) {
-      res.status(400).json({ error: 'currency_mismatch' });
-      return;
-    }
-    const info = db
-      .prepare(
-        `INSERT INTO expenses (tenant_id, date, category_id, register_id, amount, currency, description, kind,
-                              due_date, recurring_interval, notes, status, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
-      )
-      .run(
-        tenantId,
-        date,
-        Number(cat.id),
-        reg.id,
-        amount,
-        cur,
-        description.trim(),
-        kind ?? 'operating',
-        dueDate ?? null,
-        recurringInterval ?? (cat.recurring_interval as string),
-        typeof notes === 'string' && notes.trim() ? notes.trim() : null,
-        req.auth!.id,
-      );
-    const id = Number(info.lastInsertRowid);
-    audit(db, {
-      tenantId,
-      userId: req.auth!.id,
-      action: 'accounting.expense_created',
-      entity: 'expense',
-      entityId: id,
-      ip: clientIp(req),
-      details: { amount, categoryId: Number(cat.id), kind: kind ?? 'operating' },
-    });
+    const id = createExpense(db, tenantOf(req), req.auth!.id, req.body ?? {}, clientIp(req));
     res.status(201).json({ id });
   } catch (e) {
     if (fail(res, e)) return;

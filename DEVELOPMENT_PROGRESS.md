@@ -453,3 +453,49 @@ fixed only verified gaps:
 
 Re-verified: `npm run typecheck`0, `vite build` ok, **`npm test` →236/236 across
 16 files** (+4 tests), live preview re-smoke-tested (dashboard/reports/invoices200).
+
+---
+
+## Phase 8 — Automation, Notifications, PWA & Developer Page (2026-12-19)
+
+All18/18 modules now ship (notifications + pwa_offline flipped to `available`).
+
+1. **Migration `010_automation_pwa.sql`** — `notifications` (global UNIQUE
+   `dedupe_key`), `push_subscriptions`, `scheduler_state` (persistent per-job
+   next-run), `sync_operations` (UNIQUE tenant+idempotency_key, payload_hash),
+   `backup_runs`.
+2. **Automation core** — `automation.ts` (typed config persisted via the
+   settings service: reminder days/frequency/min amounts, rent window +
+   morning/evening times, salary/supplier horizons, alert toggles,
+   email/SMS/WhatsApp channel config), `scheduler.ts` (9 jobs — customer debts,
+   **Thursday** debt summary, supplier, inter-store, low-stock, rent ×2,
+   salary, alerts — all driven by `general.timeZone`), `notifications.ts`
+   (in-app feed + Web Push via `web-push`/VAPID + authorized HTTPS provider
+   channels with per-channel status), `bi.ts` (9 read-only endpoints with
+   explicit `actual`/`estimate` labels + rule-based GET-only Business
+   Assistant), `scheduler` ticker in `index.ts`.
+3. **Routes** — `/api/notifications` (feed, read, push, VAPID), `/api/automation`
+   (config/run/state, owner-only time-travel `run`), `/api/sync/operations`
+   (idempotent offline replay →409 on hash conflict), `/api/about` (+LinkedIn
+   PUT), `/api/bi/*`. Office-4 announcements now fan out to eligible users on
+   create **and** re-activation (dedupe key = at-most-once per user).
+4. **Client PWA** — `manifest.json` (truthful icon sizes from real PNGs,
+   standalone), `sw.js` (offline shell, **network-only `/api/*`**, update/
+   push/notificationclick/sync handlers), `pwa.ts` (registration + update
+   toast + push subscribe), `offline.ts` OfflineQueue (pending→syncing→
+   applied/conflict/failed, `crypto.randomUUID` idempotency keys, never marks
+   applied before server ack), offline quick-sale draft path, offline & sync
+   card + in-app notifications list, **About the Developer** tab (fifth nav
+   item; Ahmad Najeem Nik / احمد نجیم نیک, three roles, Persian description,
+   supplied `logo-creator.png`, LinkedIn empty until configured).
+5. **i18n** — +33 keys ×3 (en=fa=ps,381 total, parity test green).
+
+Defects found & fixed while implementing: several memory-driven schema guesses
+corrected against real migrations (`sales.sale_date`/`payment_mode`,
+`total_func − paid_func` outstanding, `stock_levels`/`stock_layers` instead of
+`products.on_hand`, `quick_trades` line-per-row model, `sale_lines.cogs`,
+`salary_payments.net`, `expense_categories` seeded 'rent'); global JSON error
+handler added to `app.ts` (thrown domain errors were rendering as HTML).
+
+Verification: `npm run typecheck`0 (server+client), `vite build` ok,
+**`npm test` →272/272 across19 files**.

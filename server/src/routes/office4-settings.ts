@@ -10,8 +10,43 @@ import {
   validateGeneral,
 } from '../settings.js';
 import { clientIp, requireAuth, requireRole, type AuthedRequest } from '../middleware.js';
+import { notify } from '../notifications.js';
 
 export const office4SettingsRouter = Router();
+
+/**
+ * Complete announcement delivery: publish a platform announcement to every
+ * eligible active user across tenants as a persistent notification. The
+ * unique dedupe key guarantees at-most-once delivery per user, including on
+ * re-activation (INSERT OR IGNORE skips users already notified).
+ */
+async function fanOutAnnouncement(
+  ann: { id: number; title: string; body: string; audience: string },
+): Promise<number> {
+  const db = getDb();
+  const users = db.prepare(`SELECT id, role FROM users WHERE status = 'active'`).all() as unknown as {
+    id: number;
+    role: string;
+  }[];
+  const eligible = users.filter((u) =>
+    ann.audience === 'all' ? true : ann.audience === 'owners' ? u.role === 'owner' : u.role !== 'owner',
+  );
+  let sent = 0;
+  for (const u of eligible) {
+    const r = await notify(db, {
+      tenantId: null, // platform announcement (no tenant scope)
+      userId: u.id,
+      category: 'announcement',
+      severity: 'info',
+      title: ann.title,
+      body: ann.body,
+      data: { announcementId: ann.id, audience: ann.audience },
+      dedupeKey: `announcement:${ann.id}:u${u.id}`,
+    });
+    if (r.created) sent += 1;
+  }
+  return sent;
+}
 office4SettingsRouter.use(requireAuth, requireRole('platform_admin'));
 
 /** Read global design + general settings (optionally merged with a tenant's design). */
@@ -137,7 +172,7 @@ office4SettingsRouter.get('/announcements', (_req, res) => {
   });
 });
 
-office4SettingsRouter.post('/announcements', (req: AuthedRequest, res) => {
+office4SettingsRouter.post('/announcements', async (req: AuthedRequest, res) => {
   const clean = validateAnnouncementInput(req.body ?? {});
   if (!clean) {
     res.status(400).json({ error: 'invalid_announcement' });
@@ -169,10 +204,18 @@ office4SettingsRouter.post('/announcements', (req: AuthedRequest, res) => {
     });
     return rowId;
   });
+  if ((clean.active ?? 1) === 1) {
+    await fanOutAnnouncement({
+      id,
+      title: clean.title as string,
+      body: (clean.body as string) ?? '',
+      audience: (clean.audience as string) ?? 'all',
+    });
+  }
   res.status(201).json({ id });
 });
 
-office4SettingsRouter.patch('/announcements/:id', (req: AuthedRequest, res) => {
+office4SettingsRouter.patch('/announcements/:id', async (req: AuthedRequest, res) => {
   const db = getDb();
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT id FROM announcements WHERE id = ?').get(id);
@@ -213,6 +256,13 @@ office4SettingsRouter.patch('/announcements/:id', (req: AuthedRequest, res) => {
       details: req.body,
     });
   });
+  const after = db
+    .prepare('SELECT title, body, audience, active FROM announcements WHERE id = ?')
+    .get(id) as { title: string; body: string; audience: string; active: number } | undefined;
+  if (after && after.active === 1) {
+    // delivery on create and on re-activation — dedupe key prevents duplicates
+    await fanOutAnnouncement({ id, title: after.title, body: after.body, audience: after.audience });
+  }
   res.json({ ok: true });
 });
 

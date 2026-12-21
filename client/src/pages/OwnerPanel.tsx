@@ -4,12 +4,16 @@ import {
   ApiError,
   downloadFile,
   printPdf,
+  type AboutInfo,
   type ApiUser,
+  type AppNotification,
   type DashboardData,
   type InvoiceDocument,
   type ReportResult,
   type SeriesResponse,
 } from '../api';
+import { offlineQueue } from '../offline';
+import { applyServiceWorkerUpdate, isOnline, onConnectivityChange, subscribePush } from '../pwa';
 import {
   ErrorState,
   IconBusiness,
@@ -26,7 +30,7 @@ interface OwnerOverview {
   stats: { users: number; activeSessions: number };
 }
 
-type Tab = 'overview' | 'dashboard' | 'reports' | 'invoices';
+type Tab = 'overview' | 'dashboard' | 'reports' | 'invoices' | 'about';
 type QuickKind = 'sale' | 'purchase' | 'return' | 'expense' | 'trading';
 
 const TODAY = (): string => new Date().toISOString().slice(0, 10);
@@ -118,10 +122,17 @@ function QuickEntry({
       const qty = Math.max(1, Number(quantity) || 1);
       if (kind === 'sale') {
         if (!productId || !price) throw new ApiError(400, 'invalid_form');
+        const saleLine = { productId: Number(productId), quantity: qty, unitPrice: price };
+        if (!isOnline()) {
+          // offline draft — queued for controlled sync, NOT a confirmed sale
+          offlineQueue.enqueue('sale', { date: TODAY(), paymentMode, lines: [saleLine] });
+          onDone(t('offlineDraftSaved'));
+          return;
+        }
         const r = await api.createSale({
           date: TODAY(),
           paymentMode,
-          lines: [{ productId: Number(productId), quantity: qty, unitPrice: price }],
+          lines: [saleLine],
         });
         // invoice auto-generates server-side; open the print dialog when enabled
         try {
@@ -1165,6 +1176,248 @@ function InvoicesTab({
 }
 
 /* ------------------------------------------------------------------ */
+/* Offline & sync card + notifications feed (in-app delivery)          */
+/* ------------------------------------------------------------------ */
+
+function OfflineSyncCard({ t, lang }: { t: (k: string) => string; lang: Lang }) {
+  const [online, setOnline] = useState(isOnline());
+  const [counts, setCounts] = useState(() => offlineQueue.counts());
+  const [result, setResult] = useState<string | null>(null);
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [notes, setNotes] = useState<AppNotification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(() => {
+    setCounts(offlineQueue.counts());
+    api
+      .notifications()
+      .then((r) => {
+        setNotes(r.notifications.slice(0, 8));
+        setUnread(r.unread);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const off = onConnectivityChange((o) => {
+      setOnline(o);
+      if (o) void offlineQueue.flush().then(() => refresh());
+    });
+    const onFlush = () => void offlineQueue.flush().then(() => refresh());
+    window.addEventListener('sync-flush', onFlush);
+    refresh();
+    return () => {
+      off();
+      window.removeEventListener('sync-flush', onFlush);
+    };
+  }, [refresh]);
+
+  const syncNow = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await offlineQueue.flush();
+      setResult(
+        `${t('offlineSynced')}: ${r.applied + r.replayed} · ${t('offlinePending')}: ${r.pending} · ` +
+          `${t('offlineConflicts')}: ${r.conflict} · ${t('offlineFailedLabel')}: ${r.failed}`,
+      );
+    } finally {
+      setCounts(offlineQueue.counts());
+      setBusy(false);
+      refresh();
+    }
+  };
+
+  const enablePush = async () => {
+    setPushMsg(null);
+    const ok = await subscribePush();
+    setPushMsg(ok ? t('offlinePushDone') : t('offlinePushUnavailable'));
+  };
+
+  const markAllRead = async () => {
+    try {
+      await api.notificationsReadAll();
+      refresh();
+    } catch {
+      /* best-effort */
+    }
+  };
+
+  return (
+    <div className="card" data-testid="offline-card">
+      <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>{t('offlineCardTitle')}</h2>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className={`badge ${online ? 'badge-ok' : ''}`} data-testid="online-status">
+          {online ? t('offlineOnline') : t('offlineOffline')}
+        </span>
+        <span>
+          {t('offlineQueue')}: {counts.pending + counts.failed} · {t('offlineConflicts')}: {counts.conflict} ·{' '}
+          {t('offlineSynced')}: {counts.applied}
+        </span>
+        <button type="button" className="btn" onClick={() => void syncNow()} disabled={busy || !online}>
+          {t('offlineSyncNow')}
+        </button>
+        <button type="button" className="btn" onClick={() => void enablePush()}>
+          {t('offlinePushEnable')}
+        </button>
+      </div>
+      {result && <p style={{ marginBottom: 4 }}>{result}</p>}
+      {pushMsg && <p style={{ marginBottom: 4 }}>{pushMsg}</p>}
+
+      <h3 style={{ fontSize: '0.95rem', marginBottom: 4 }}>
+        {t('notificationsTitle')} {unread > 0 ? `· ${unread} ${t('notificationsUnread')}` : ''}
+      </h3>
+      {notes.length === 0 ? (
+        <p style={{ color: 'var(--muted, #777)' }}>{t('notificationsEmpty')}</p>
+      ) : (
+        <ul style={{ margin: '4px 0', paddingLeft: 18 }}>
+          {notes.map((n) => (
+            <li key={n.id} data-testid="notification-item" data-severity={n.severity}>
+              <strong>{n.title}</strong>
+              {n.body ? ` — ${n.body}` : ''}
+              <span style={{ color: 'var(--muted, #777)', fontSize: '0.8rem' }}>
+                {' '}
+                {formatDate(lang, n.createdAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {unread > 0 && (
+        <button type="button" className="btn" onClick={() => void markAllRead()}>
+          {t('notificationsMarkAll')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* About the Developer — final navigation item                          */
+/* ------------------------------------------------------------------ */
+
+function AboutTab({ t, lang, user }: { t: (k: string) => string; lang: Lang; user: ApiUser }) {
+  const [info, setInfo] = useState<AboutInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [linkedinInput, setLinkedinInput] = useState('');
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    setError(null);
+    api
+      .about()
+      .then((a) => {
+        setInfo(a);
+        setLinkedinInput(a.developer.linkedinUrl);
+      })
+      .catch((e) => setError((e as ApiError).code));
+  }, []);
+
+  useEffect(load, [load]);
+
+  if (error) return <ErrorState message={error} onRetry={load} />;
+  if (!info) return <Spinner label={t('loading')} />;
+
+  const canEdit = user.role === 'owner' || user.role === 'manager';
+  const saveLinkedIn = async () => {
+    setBusy(true);
+    setLinkError(null);
+    try {
+      const r = await api.aboutLinkedIn(linkedinInput.trim());
+      setInfo({ ...info, developer: { ...info.developer, linkedinUrl: r.linkedinUrl } });
+      setEditing(false);
+    } catch (e) {
+      setLinkError((e as ApiError).code === 'invalid_linkedin_url' ? t('linkedinInvalid') : t('error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card" data-testid="about-tab">
+      <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+        <img
+          src={info.developer.logoUrl}
+          alt={info.developer.name}
+          width={96}
+          height={112}
+          style={{ objectFit: 'contain', borderRadius: 8 }}
+          data-testid="developer-logo"
+        />
+        <div>
+          <h2 style={{ margin: '0 0 4px' }}>{t('aboutTab')}</h2>
+          <div style={{ fontSize: '1.05rem', fontWeight: 600 }} data-testid="developer-name">
+            {info.developer.name} — {info.developer.nameFa}
+          </div>
+          <div style={{ color: 'var(--muted, #666)' }}>{lang === 'en' ? info.app.name : info.app.name}</div>
+        </div>
+      </div>
+
+      <table style={{ marginTop: 14 }}>
+        <tbody>
+          <tr>
+            <th>{t('aboutRoles')}</th>
+            <td data-testid="developer-roles">{info.developer.roles.join(' · ')}</td>
+          </tr>
+          <tr>
+            <th>{t('aboutPersian')}</th>
+            <td dir="rtl" data-testid="developer-desc-fa">
+              {info.developer.descriptionFa}
+            </td>
+          </tr>
+          <tr>
+            <th>{t('aboutMission')}</th>
+            <td>{info.app.mission}</td>
+          </tr>
+          <tr>
+            <th>{t('aboutVersion')}</th>
+            <td data-testid="app-version">
+              {info.app.name} v{info.app.version}
+            </td>
+          </tr>
+          <tr>
+            <th>{t('aboutCopyright')}</th>
+            <td>{info.copyright}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style={{ marginTop: 14, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        {info.developer.linkedinUrl ? (
+          <a className="btn" href={info.developer.linkedinUrl} target="_blank" rel="noreferrer noopener">
+            {t('linkedin')}
+          </a>
+        ) : canEdit && editing ? (
+          <>
+            <input
+              type="url"
+              value={linkedinInput}
+              placeholder="https://www.linkedin.com/in/…"
+              onChange={(e) => setLinkedinInput(e.target.value)}
+              style={{ minWidth: 260 }}
+              data-testid="linkedin-input"
+            />
+            <button type="button" className="btn" onClick={() => void saveLinkedIn()} disabled={busy}>
+              {t('linkedinSave')}
+            </button>
+          </>
+        ) : canEdit ? (
+          <button type="button" className="btn" onClick={() => setEditing(true)}>
+            {t('linkedinConfigure')}
+          </button>
+        ) : (
+          <span style={{ color: 'var(--muted, #777)' }}>{t('linkedinNotConfigured')}</span>
+        )}
+        {linkError && <span style={{ color: '#c0392b' }}>{linkError}</span>}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Owner panel shell                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -1192,6 +1445,18 @@ export function OwnerPanel({
   const [tab, setTab] = useState<Tab>('overview');
   const [data, setData] = useState<OwnerOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [updateReady, setUpdateReady] = useState(false);
+
+  useEffect(() => {
+    const ready = () => setUpdateReady(true);
+    const done = () => window.location.reload();
+    window.addEventListener('pwa-update-ready', ready);
+    window.addEventListener('pwa-updated', done);
+    return () => {
+      window.removeEventListener('pwa-update-ready', ready);
+      window.removeEventListener('pwa-updated', done);
+    };
+  }, []);
 
   const load = useCallback(() => {
     setError(null);
@@ -1215,6 +1480,7 @@ export function OwnerPanel({
     { id: 'dashboard', label: t('dashboard'), icon: <IconModules />, active: tab === 'dashboard', onClick: () => setTab('dashboard') },
     { id: 'reports', label: t('reports'), icon: <IconBusiness />, active: tab === 'reports', onClick: () => setTab('reports') },
     { id: 'invoices', label: t('invoices'), icon: <IconOverview />, active: tab === 'invoices', onClick: () => setTab('invoices') },
+    { id: 'about', label: t('aboutTab'), icon: <IconOverview />, active: tab === 'about', onClick: () => setTab('about') },
   ];
 
   return (
@@ -1229,6 +1495,14 @@ export function OwnerPanel({
       t={t}
       onSignOut={onSignOut}
     >
+      {updateReady && (
+        <div className="card" role="status" data-testid="pwa-update-banner">
+          <strong>{t('pwaUpdateAvailable')}</strong>{' '}
+          <button type="button" className="btn" onClick={() => applyServiceWorkerUpdate()}>
+            {t('pwaReload')}
+          </button>
+        </div>
+      )}
       {tab === 'overview' && (
         <>
           {error && <ErrorState message={error} onRetry={load} />}
@@ -1259,6 +1533,7 @@ export function OwnerPanel({
                   <div className="stat-label">{user.email}</div>
                 </div>
               </div>
+              <OfflineSyncCard t={t} lang={lang} />
               <div className="card">
                 <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>{t('overview')}</h2>
                 <div className="table-wrap">
@@ -1283,6 +1558,7 @@ export function OwnerPanel({
       {tab === 'dashboard' && <DashboardTab t={t} lang={lang} onSessionExpired={onSessionExpired} />}
       {tab === 'reports' && <ReportsTab t={t} lang={lang} onSessionExpired={onSessionExpired} />}
       {tab === 'invoices' && <InvoicesTab t={t} lang={lang} onSessionExpired={onSessionExpired} />}
+      {tab === 'about' && <AboutTab t={t} lang={lang} user={user} />}
     </Shell>
   );
 }

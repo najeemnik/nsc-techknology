@@ -272,3 +272,33 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   render time; report exports (xlsx/csv/pdf) are produced in-process.
 - **Security headers / CSP** unchanged and verified live through the vite proxy
   (`X-Frame-Options`, CSP, `nosniff` present on API responses).
+
+---
+
+## Phase 8 security notes
+
+- **Notification dedupe**: `notifications.dedupe_key` is globally UNIQUE +
+  `INSERT OR IGNORE` — scheduler runs, announcements (incl. re-activation) and
+  alert jobs deliver at-most-once per user/event; delivery never re-fires for
+  duplicates.
+- **Privacy**: notification reads are scoped `(tenant_id OR NULL) AND
+  (user_id OR NULL = viewer)`; sync operations are listed only for their
+  owner user; BI/automation routes are owner/manager-gated behind
+  `requireModule('notifications'|'reports')`; scheduler runs are owner-only.
+- **Offline sync**: `sync_operations` enforces idempotency (same key + same
+  payload hash → replay; hash mismatch →409, nothing applied) — offline
+  retries cannot double-book a sale/expense. Staff may sync sales only;
+  expenses require owner/manager.
+- **Service worker**: `/api/*` responses are **never cached** (network-only
+  branch precedes every cache write) — no sensitive business data in Cache
+  Storage; offline queue lives in page localStorage only; drafts are shown as
+  pending, never as confirmed transactions.
+- **Push**: Web Push only when VAPID env keys exist (`/api/notifications/vapid`
+  returns null otherwise); push subscriptions are per user+endpoint.
+- **External channels**: email/SMS/WhatsApp adapters require a complete
+  config (url+apiKey+from) and **https** endpoints (localhost allowed for
+  tests); disabled/unconfigured channels are reported `skipped` — no fake
+  sends. No AI keys anywhere: the Business Assistant is GET-only, rule-based,
+  and cannot mutate records.
+- **About page**: developer facts are fixed constants from the brief; LinkedIn
+  URL defaults to empty and only accepts `https://linkedin.com/...` values.

@@ -1,3 +1,27 @@
+export interface AboutInfo {
+  app: { name: string; version: string; mission: string };
+  copyright: string;
+  developer: {
+    name: string;
+    nameFa: string;
+    roles: string[];
+    descriptionFa: string;
+    logoUrl: string;
+    linkedinUrl: string;
+  };
+  readOnly: boolean;
+}
+
+export interface AppNotification {
+  id: number;
+  category: string;
+  severity: 'info' | 'warning' | 'critical';
+  title: string;
+  body: string;
+  read: boolean;
+  createdAt: string;
+}
+
 export interface ApiUser {
   id: number;
   tenantId: number | null;
@@ -81,6 +105,18 @@ export const api = {
       '/api/invoices/generate',
       { method: 'POST', body: JSON.stringify(body) },
     ),
+  about: () => request<AboutInfo>('/api/about'),
+  aboutLinkedIn: (linkedinUrl: string) =>
+    request<{ linkedinUrl: string }>('/api/about/linkedin', {
+      method: 'PUT',
+      body: JSON.stringify({ linkedinUrl }),
+    }),
+  notifications: (unreadOnly = false) =>
+    request<{ notifications: AppNotification[]; unread: number }>(
+      `/api/notifications${unreadOnly ? '?unread=1' : ''}`,
+    ),
+  notificationsReadAll: () =>
+    request<{ ok: boolean; count: number }>('/api/notifications/read-all', { method: 'POST' }),
   invoiceTemplates: () =>
     request<{ templates: InvoiceTemplate[]; activeConfig: Record<string, unknown> }>(
       '/api/invoices/templates',

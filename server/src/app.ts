@@ -27,7 +27,15 @@ import { pcbuilderRouter } from './routes/pcbuilder.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { reportsRouter } from './routes/reports.js';
 import { invoicesRouter } from './routes/invoices.js';
+import { notificationsRouter } from './routes/notifications.js';
+import { automationRouter } from './routes/automation.js';
+import { syncRouter } from './routes/sync.js';
+import { aboutRouter } from './routes/about.js';
+import { biRouter } from './routes/bi.js';
 import { securityHeaders } from './middleware.js';
+import { AccountingError } from './accounting.js';
+import { SettingsError } from './settings.js';
+import type { NextFunction, Request, Response } from 'express';
 
 export function createApp(): express.Express {
   const app = express();
@@ -65,9 +73,31 @@ export function createApp(): express.Express {
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/invoices', invoicesRouter);
+  app.use('/api/notifications', notificationsRouter);
+  app.use('/api/automation', automationRouter);
+  app.use('/api/sync', syncRouter);
+  app.use('/api/about', aboutRouter);
+  app.use('/api/bi', biRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });
+  });
+
+  // JSON error handler: thrown domain errors keep their status + code, and
+  // unexpected failures become a clean 500 instead of an HTML stack page.
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof AccountingError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    if (err instanceof SettingsError) {
+      res.status(400).json({ error: 'validation_failed', fields: err.fields });
+      return;
+    }
+    const e = err as { status?: unknown; message?: unknown };
+    const status = typeof e?.status === 'number' && e.status >= 400 && e.status < 500 ? e.status : 500;
+    if (status >= 500) console.error(err);
+    res.status(status).json({ error: status >= 500 ? 'internal_error' : String(e?.message ?? 'bad_request') });
   });
 
   // Serve the built SPA in production; API-only in development (Vite dev server proxies /api).

@@ -1,0 +1,22 @@
+{
+  "name": "NiK Smart Count — Business & Accounting",
+  "short_name": "NiK SmartCount",
+  "description": "Complete, transparent and intelligent accounting, sales and store-management system.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#2f8f75",
+  "lang": "en",
+  "dir": "auto",
+  "icons": [
+    { "src": "/logo-app.png", "sizes": "512x341", "type": "image/png", "purpose": "any" },
+    { "src": "/favicon.png", "sizes": "96x64", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Quick sale", "url": "/?quick=sale" },
+    { "name": "Dashboard", "url": "/?tab=dashboard" }
+  ]
+}
