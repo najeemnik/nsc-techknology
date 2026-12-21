@@ -1,41 +1,69 @@
 /**
  * Preview portal (session tooling — not part of the app).
  *
- * Sits in front of the Vite dev server (:5173) and gives each preview an
- * automatic sign-in landing page so the panel opens straight on a dashboard:
- *   - PORT=5175 AUTO_LOGIN=owner   → root signs in as the owner → /owner
- *   - PORT=5174 AUTO_LOGIN=office4 → root signs in as Office 4   → /office4/dashboard
+ * "No login page" previews: with AUTO_LOGIN=owner|office4 the portal never
+ * shows the app's login screen — every page load silently signs in with the
+ * PREVIEW_EMAIL / PREVIEW_PASSWORD supplied at process start (real, audited
+ * sessions; credentials are interpolated at runtime, never stored here) and
+ * boots the SPA straight on the dashboard:
+ *   - PORT=5175 AUTO_LOGIN=owner   → /owner
+ *   - PORT=5174 AUTO_LOGIN=office4 → /office4/dashboard
  *
- * Credentials come from PREVIEW_EMAIL / PREVIEW_PASSWORD environment
- * variables at process start — they are interpolated into the served page
- * at runtime and never stored in this file or the repository. The landing
- * page performs a REAL login (audited session, revocable like any other);
- * if it fails, a manual form (office4 also links the normal login page)
- * is shown. Everything else (SPA, /api proxy, HMR) is proxied unchanged.
+ * Mechanics:
+ *   1. Navigation requests (Accept: text/html, not /api): if the browser
+ *      already has a valid session cookie → proxy the SPA directly;
+ *      otherwise serve a landing page that checks the stored bearer token,
+ *      falls back to a real login, then boots the SPA in place (history
+ *      + document.write) so no redirect loop and no login screen can appear.
+ *   2. Every proxied HTML response gets a tiny watchdog script injected: if
+ *      the SPA ever lands on a login route (e.g. after Logout), it silently
+ *      signs in again within a frame.
+ *   3. Everything else (assets, /api, HMR websockets) is proxied unchanged.
  * Socket errors are swallowed so aborted health checks cannot kill it.
  */
 import http from 'node:http';
 
 const TARGET = { host: '127.0.0.1', port: 5173 };
+const API = { host: '127.0.0.1', port: 3000 };
 const LISTEN_PORT = Number(process.env.PORT || 5174);
 const MODE = process.env.AUTO_LOGIN || ''; // 'owner' | 'office4' | ''
 const EMAIL = process.env.PREVIEW_EMAIL || '';
 const PASSWORD = process.env.PREVIEW_PASSWORD || '';
 
 const CONF = {
-  owner: { login: '/api/auth/owner/login', target: '/owner', manual: '' },
-  office4: { login: '/api/auth/office4/login', target: '/office4/dashboard', manual: '/office4/login' },
+  owner: {
+    login: '/api/auth/owner/login',
+    target: '/owner',
+    manual: '',
+    loginPaths: ['/', '/forgot-password'],
+  },
+  office4: {
+    login: '/api/auth/office4/login',
+    target: '/office4/dashboard',
+    manual: '/office4/login',
+    loginPaths: ['/', '/office4', '/office4/login'],
+  },
 };
 
 function esc(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  return String(s).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
 }
 
-function landingHtml() {
+function isLoginPath(path) {
   const c = CONF[MODE];
-  const manualLink = c.manual
-    ? ` <a href="${esc(c.manual)}">Open the login page</a>`
-    : '';
+  return !!c && c.loginPaths.includes(path.split('?')[0]);
+}
+
+// ---------------------------------------------------------------------------
+// Landing page: silent sign-in, then boot the SPA in the same document.
+// ---------------------------------------------------------------------------
+function landingHtml(originalPath) {
+  const c = CONF[MODE];
+  const startPath = isLoginPath(originalPath) ? c.target : originalPath;
+  const manualLink = c.manual ? ` <a href="${esc(c.manual)}">Open the login page</a>` : '';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -58,7 +86,7 @@ function landingHtml() {
 </head>
 <body>
 <div class="card">
-  <div id="msg">Signing you in…</div>
+  <div id="msg">Starting…</div>
   <form id="f">
     <input id="e" type="email" value="${esc(EMAIL)}" autocomplete="username">
     <input id="p" type="password" value="${esc(PASSWORD)}" autocomplete="current-password">
@@ -67,11 +95,38 @@ function landingHtml() {
 </div>
 <script>
 (function () {
-  var CONF = { login: ${JSON.stringify(c.login)}, target: ${JSON.stringify(c.target)}, manual: ${JSON.stringify(c.manual)} };
-  function done() { location.replace(CONF.target); }
+  var CONF = {
+    login: ${JSON.stringify(c.login)},
+    target: ${JSON.stringify(c.target)},
+    start: ${JSON.stringify(startPath)},
+    manual: ${JSON.stringify(c.manual)},
+    email: ${JSON.stringify(EMAIL)},
+    password: ${JSON.stringify(PASSWORD)},
+  };
   function fail(text) {
     document.getElementById('msg').innerHTML = '<span class="err">' + text + '</span>${manualLink}';
     document.getElementById('f').classList.add('show');
+  }
+  function saveTok(t) { try { sessionStorage.setItem('nsc_session_token', t); } catch (e) {} }
+  function tokHdr() {
+    var t = null;
+    try { t = sessionStorage.getItem('nsc_session_token'); } catch (e) {}
+    return t ? { Authorization: 'Bearer ' + t } : {};
+  }
+  async function writeSpa() {
+    try {
+      var r = await fetch(CONF.start, { credentials: 'include' });
+      var html = await r.text();
+      document.open('text/html', 'replace');
+      document.write(html);
+      document.close();
+    } catch (e) {
+      location.replace(CONF.start);
+    }
+  }
+  function boot() {
+    try { history.replaceState(null, '', CONF.start); } catch (e) {}
+    writeSpa();
   }
   async function attempt(email, password) {
     try {
@@ -81,16 +136,15 @@ function landingHtml() {
         body: JSON.stringify({ email: email, password: password }),
       });
       var data = await res.json().catch(function () { return {}; });
-      if (data.sessionToken) {
-        try { sessionStorage.setItem('nsc_session_token', data.sessionToken); } catch (e) {}
+      if (data.sessionToken) saveTok(data.sessionToken);
+      if (data.user) { boot(); return; }
+      if (data.mfaRequired) {
+        if (CONF.manual) { location.replace(CONF.manual); } else { fail('MFA is required for this account.'); }
+        return;
       }
-      if (data.user) { done(); return true; }
-      if (data.mfaRequired && CONF.manual) { location.replace(CONF.manual); return true; }
       fail('Automatic sign-in failed (' + (data.error || res.status) + ').');
-      return false;
     } catch (e) {
       fail('Could not reach the server.');
-      return false;
     }
   }
   document.getElementById('f').addEventListener('submit', function (ev) {
@@ -99,14 +153,14 @@ function landingHtml() {
   });
   (async function () {
     try {
-      var me = await fetch('/api/auth/me', { credentials: 'include' });
+      var me = await fetch('/api/auth/me', { credentials: 'include', headers: tokHdr() });
       if (me.ok) {
         var d = await me.json().catch(function () { return null; });
-        if (d && d.user && d.mfaVerified !== false) { done(); return; }
+        if (d && d.user && d.mfaVerified !== false) { boot(); return; }
       }
     } catch (e) {}
-    if (!${JSON.stringify(EMAIL)}) { fail('No preview credentials configured.'); return; }
-    attempt(${JSON.stringify(EMAIL)}, ${JSON.stringify(PASSWORD)});
+    if (!CONF.email) { fail('No preview credentials configured.'); return; }
+    attempt(CONF.email, CONF.password);
   })();
 })();
 </script>
@@ -115,14 +169,94 @@ function landingHtml() {
 `;
 }
 
+// ---------------------------------------------------------------------------
+// Watchdog injected into every SPA page: if the app ever shows a login route
+// (logout, deep link), silently sign in again — the login page never stays.
+// ---------------------------------------------------------------------------
+function watchdogScript() {
+  const c = CONF[MODE];
+  return `<script data-preview-watchdog>
+(function () {
+  var CONF = {
+    login: ${JSON.stringify(c.login)},
+    target: ${JSON.stringify(c.target)},
+    email: ${JSON.stringify(EMAIL)},
+    password: ${JSON.stringify(PASSWORD)},
+    paths: ${JSON.stringify(c.loginPaths)},
+  };
+  var busy = false, cool = 0, giveUp = false;
+  function onLoginRoute() { return CONF.paths.indexOf(location.pathname) !== -1; }
+  async function rescue() {
+    if (busy || giveUp || Date.now() < cool || !onLoginRoute()) return;
+    busy = true;
+    try {
+      var res = await fetch(CONF.login, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: CONF.email, password: CONF.password }),
+      });
+      var d = await res.json().catch(function () { return {}; });
+      if (d.sessionToken) { try { sessionStorage.setItem('nsc_session_token', d.sessionToken); } catch (e) {} }
+      if (d.user) { location.replace(CONF.target); return; }
+      if (d.mfaRequired) { giveUp = true; return; } // manual MFA needed — leave the page as-is
+      cool = Date.now() + 2000;
+    } catch (e) { cool = Date.now() + 2000; }
+    busy = false;
+  }
+  (function tick() { rescue(); requestAnimationFrame(tick); })();
+})();
+</script>`;
+}
+
+// ---------------------------------------------------------------------------
+// HTTP plumbing
+// ---------------------------------------------------------------------------
 function targetHeaders(req) {
   return { ...req.headers, host: `${TARGET.host}:${TARGET.port}` };
+}
+
+function injectWatchdog(html) {
+  if (!MODE || html.includes('data-preview-watchdog')) return html;
+  const wd = watchdogScript();
+  if (html.includes('</head>')) return html.replace('</head>', `${wd}\n</head>`);
+  if (html.includes('<body>')) return html.replace('<body>', `<body>${wd}`);
+  return html + wd;
 }
 
 function proxyRequest(req, res) {
   const upstream = http.request(
     { ...TARGET, method: req.method, path: req.url, headers: targetHeaders(req) },
     (upRes) => {
+      const ct = String(upRes.headers['content-type'] || '');
+      if (MODE && ct.includes('text/html')) {
+        // Buffer small HTML docs so the watchdog can be injected.
+        const chunks = [];
+        upRes.on('data', (c) => chunks.push(c));
+        upRes.on('end', () => {
+          try {
+            const html = injectWatchdog(Buffer.concat(chunks).toString('utf8'));
+            const headers = { ...upRes.headers };
+            delete headers['content-length'];
+            delete headers['transfer-encoding'];
+            res.writeHead(upRes.statusCode ?? 200, headers);
+            res.end(html);
+          } catch {
+            try {
+              res.end();
+            } catch {
+              /* ignore */
+            }
+          }
+        });
+        upRes.on('error', () => {
+          try {
+            res.end();
+          } catch {
+            /* ignore */
+          }
+        });
+        return;
+      }
       res.writeHead(upRes.statusCode ?? 502, upRes.headers);
       upRes.pipe(res);
     },
@@ -149,11 +283,45 @@ function proxyRequest(req, res) {
   req.pipe(upstream);
 }
 
+/** Fast path: a valid session cookie means "serve the SPA directly". */
+function hasValidSession(cookieHeader, done) {
+  if (!MODE || !cookieHeader || !cookieHeader.includes('nsc_session=')) {
+    done(false);
+    return;
+  }
+  const probe = http.request(
+    { ...API, method: 'GET', path: '/api/auth/me', headers: { cookie: cookieHeader } },
+    (upRes) => {
+      let body = '';
+      upRes.on('data', (c) => (body += c));
+      upRes.on('end', () => {
+        try {
+          const d = JSON.parse(body);
+          done(!!(d && d.user && d.mfaVerified !== false));
+        } catch {
+          done(false);
+        }
+      });
+    },
+  );
+  probe.on('error', () => done(false));
+  probe.end();
+}
+
 const server = http.createServer((req, res) => {
   const path = (req.url || '/').split('?')[0];
-  if (MODE && CONF[MODE] && (path === '/' || path === '/index.html')) {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(landingHtml());
+  const wantsHtml = String(req.headers.accept || '').includes('text/html');
+  const isApi = path.startsWith('/api');
+
+  if (MODE && CONF[MODE] && wantsHtml && !isApi) {
+    hasValidSession(req.headers.cookie, (ok) => {
+      if (ok) {
+        proxyRequest(req, res); // already signed in → normal SPA
+      } else {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(landingHtml(path));
+      }
+    });
     return;
   }
   proxyRequest(req, res);
@@ -185,7 +353,6 @@ server.on('clientError', (_err, socket) => {
   if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
 });
 
-// A preview health check must never kill the portal.
 process.on('uncaughtException', (err) => {
   console.error('preview portal swallowed:', err?.message ?? err);
 });
@@ -196,6 +363,6 @@ process.on('unhandledRejection', (err) => {
 server.listen(LISTEN_PORT, '0.0.0.0', () => {
   console.log(
     `preview portal :${LISTEN_PORT} → :${TARGET.port}` +
-      (MODE ? ` (auto-login ${MODE} → ${CONF[MODE]?.target})` : ' (proxy only)'),
+      (MODE ? ` (no-login ${MODE} → ${CONF[MODE]?.target})` : ' (proxy only)'),
   );
 });
