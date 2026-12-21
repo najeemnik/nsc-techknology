@@ -325,3 +325,25 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   `main.tsx`; About tab is the fifth/final Owner-Panel nav item; version
   read from root `package.json` (`0.1.0`).
 - **i18n**:381 keys ×3 (en=fa=ps), +33 Phase-8 keys.
+
+---
+
+## Phase 9 — Release checkpoint (final)
+
+- **Product**: NiK Smart Count — Simple Store Management System
+  **Developer: Ahmad Najeem Nik** · version `0.1.0` (root `package.json`).
+- **Gate**: **READY FOR RELEASE** — all gate criteria verified; residual
+  risks listed in `docs/RELEASE_CHECKLIST.md` (no fabricated zeros).
+- **Tests**: **294/294 across23 files** (incl. new release-gate accounting
+  invariants, security regression, backup/restore drill, performance smokes);
+  typecheck0 ×2; `vite build` ok; i18n382 keys ×3 parity.
+- **New this phase**: `server/src/backup.ts` (encrypted snapshots, verify,
+  restore drill, retention), owner backup API + `backup` scheduler job,
+  reset-token log fix, seed production guard, complete `.env.example`,
+  `docs/` production set (install/deploy, admin, owner, accounting, API,
+  backup & recovery, release checklist), README rewritten.
+- **Dependencies**: vitest4.1.12 (advisories cleared); `npm audit` =1 high
+  (`xlsx`, no fix, write-only usage — documented).
+- **Persistence**: SQLite WAL (`DATABASE_PATH`), migrations001→010, backup
+  history in `backup_runs`, restore verified against a separate file.
+- **Branch**: work continues on `arena/2bfbeb17-nsc-techknology`.

@@ -1,4 +1,11 @@
 import { getDb, withTransaction } from './db.js';
+
+// Demo data + default credentials are for development only. Refuse to seed a
+// production deployment unless an operator explicitly forces it.
+if (process.env.NODE_ENV === 'production' && process.env.FORCE_DEMO_SEED !== '1') {
+  console.error('Refusing to seed demo data in production. Set FORCE_DEMO_SEED=1 to override.');
+  process.exit(1);
+}
 import { runMigrations } from './migrate.js';
 import { hashPassword } from './password.js';
 import { generateSecret, otpauthUrl } from './totp.js';

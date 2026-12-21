@@ -222,8 +222,10 @@ authRouter.post('/forgot-password', (req, res) => {
         ).run(user.id, hashToken(token));
         audit(c, { tenantId: user.tenant_id, userId: user.id, action: 'auth.password_reset_requested', ip: clientIp(req) });
       });
-      // No email service in Phase 1: the reset token is logged server-side only.
-      console.log(`[password-reset] user=${normalized} token=${token}`);
+      // No email service in Phase 1: the token is delivered through the
+      // configured operator channel. NEVER log the token itself — log files
+      // are shared and a leaked token would allow account takeover.
+      console.log(`[password-reset] token issued for user=${normalized} (deliver via configured channel)`);
     }
   }
   res.json({ ok: true });

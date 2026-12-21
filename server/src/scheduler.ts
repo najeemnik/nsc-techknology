@@ -12,6 +12,11 @@ import {
 } from './automation.js';
 import { getFunctionalCurrency } from './accounting.js';
 import { notify } from './notifications.js';
+import {
+  DEFAULT_BACKUP_CONFIG,
+  getBackupConfig,
+  runBackupCycle,
+} from './backup.js';
 
 /**
  * Persistent backend scheduler (Phase 8). Every job keeps its next run in
@@ -32,10 +37,33 @@ export interface JobCtx {
 
 export interface JobDef {
   name: string;
-  /** Next run strictly after `at`, in the business zone. */
-  next(now: ZonedNow, at: Date, cfg: AutomationConfig, tz: string): Date;
+  /** Next run strictly after `at`, in the business zone. `db` lets jobs read global config. */
+  next(now: ZonedNow, at: Date, cfg: AutomationConfig, tz: string, db: Db): Date;
   run(ctx: JobCtx): Promise<void> | void;
 }
+
+/**
+ * Daily encrypted database backup. The schedule/retention live in the global
+ * `backup` setting; the job executes once per cycle from the lowest-numbered
+ * active tenant so multi-tenant deployments do not snapshot N times.
+ */
+const backupJob: JobDef = {
+  name: 'backup',
+  next(now, at, cfg, tz, db) {
+    void cfg;
+    const time = (db ? getBackupConfig(db).time : DEFAULT_BACKUP_CONFIG.time) ?? '03:30';
+    return nextAt(now, at, cfg, tz, time);
+  },
+  run({ db, tenantId }) {
+    const tenants = db
+      .prepare(`SELECT id FROM tenants WHERE status = 'active' ORDER BY id`)
+      .all() as unknown as { id: number }[];
+    if (tenants.length > 0 && tenantId !== tenants[0].id) return; // primary tenant only
+    if (!getBackupConfig(db).enabled) return;
+    const result = runBackupCycle('scheduled');
+    if (!result.ok) throw new Error(result.error ?? 'backup failed');
+  },
+};
 
 /**
  * Open AR/AP documents from the actual sales/purchases records
@@ -619,6 +647,7 @@ const alerts: JobDef = {
 };
 
 export const JOBS: JobDef[] = [
+  backupJob,
   customerDebts,
   debtSummary,
   supplierReminders,
@@ -698,7 +727,7 @@ export async function runDueJobs(
           lastRunAt: null as unknown as string,
           status: 'scheduled',
           error: null,
-          nextRunAt: def.next(now, at, cfg, tz).toISOString(),
+          nextRunAt: def.next(now, at, cfg, tz, db).toISOString(),
           runs: 0,
         });
         results.push({ job: def.name, tenantId: tenant.id, status: 'skipped' });
@@ -717,7 +746,7 @@ export async function runDueJobs(
         lastRunAt: at.toISOString(),
         status,
         error,
-        nextRunAt: def.next(now, at, cfg, tz).toISOString(),
+        nextRunAt: def.next(now, at, cfg, tz, db).toISOString(),
         runs: (state?.runs ?? 0) + 1,
       });
       results.push({ job: def.name, tenantId: tenant.id, status, ...(error ? { error } : {}) });

@@ -463,3 +463,31 @@ i18n key ×3, `apple-touch-icon`, test dead-code cleanup); typecheck0
 Phase-8 category (schedules, Thursday, rent cancellation, salary, duplicate
 prevention, PWA installation metadata, offline drafts, synchronization, retry
 safety, mobile compatibility, data privacy) has an executed test.
+
+---
+
+## Phase 9 — Final test results
+
+**Full suite:294 passed /0 failed /0 skipped across23 files** (vitest
+**4.1.12**, sequential, `npm test`). Typecheck0 (server + client);
+`vite build` ok.
+
+New files (22 tests):
+
+| File | Tests | Covers |
+| --- | --- | --- |
+| `server/tests/release.test.ts` |2 | end-to-end financial workflow with per-step invariants (TB/BS/CF, AR↔GL, AP↔GL, inventory↔layers, gross vs net), duplicate idempotency, rollback, closed-period lock, staff role gates |
+| `server/tests/security.test.ts` |9 | credential non-exposure, session fixation + cookie flags, SQLi probes (auth + filters + tenant scoping), reset-token log hygiene, CSRF JSON-only mutations, invoice-document IDOR, XSS JSON round-trip, path traversal/secret non-disclosure, audit trail |
+| `server/tests/backup.test.ts` |8 | encrypted manual backup + history + audit, owner-only access, verify (clean/tampered/traversal), **restore drill (live DB untouched)**, retention, config validation, scheduled `backup` job, failed-backup critical alert |
+| `server/tests/performance.test.ts` |3 |1000-product catalog search budgets,50-sale POS burst + invariants, multi-report + CSV export over200 documents |
+
+Re-run after every Phase-9 change; final state above is the release record.
+All prior suites unchanged: accounting33, foundation27, office430, sales24,
+customers, inventory, invoices, purchases, payroll, pcbuilder, reports14,
+repairs, returns14, trading14, warranty, automation15, pwa14, sync/offline
+(client7), i18n12.
+
+**Not executed here (environment limits, honest note):** real-browser E2E /
+device screenshots, live Web Push delivery, TLS termination, multi-process
+load tests. Static + API-level substitutes are documented in
+`docs/RELEASE_CHECKLIST.md`.

@@ -522,3 +522,74 @@ fixed facts + empty-until-configured LinkedIn, event wiring
 
 Re-verified: `npm test` **272/272 (19 files)**, typecheck0 (server+client),
 `vite build` ok.
+
+---
+
+## Phase 9 — Final Quality Assurance & Production Readiness
+
+**Functional audit.** Swept every module for non-functional placeholders
+(no stub buttons/dead `TODO|FIXME`/empty handlers in `src`), verified each
+API the UI calls exists and is role-gated (17 server module suites + client
+suites green). Fixed the one placeholder-class defect found: the password
+reset flow **logged the live reset token** (`auth.ts`) — now logs only that
+a token was issued for a user.
+
+**Accounting audit.** Confirmed existing coverage (trial-balance equality,
+BS/cash-flow consistency, historical FX, drawings vs P&L, AR FIFO, period
+closing + trigger immutability, rollback, custody history-only,
+principal-vs-agent commission) and added a consolidated **release-gate
+regression** `server/tests/release.test.ts`: purchase → credit sale →
+payment → cash sale → credit-note return → approve/pay expense → quick
+trade, asserting after **every** step: debits=credits, BS identity,
+cash-flow reconciliation, GL AR/AP = open-items totals, GL inventory =
+stock-layer value, net = revenue − expenses, gross ≠ net; then duplicate
+`clientRef` posts once, a failed sale rolls back with zero rows, and the
+closed period rejects sales and journal entries (409).
+
+**Security audit (OWASP).** Fixed defects: reset-token logging; incomplete
+`.env.example` (now documents `VAPID_*`, `BACKUP_*`, `SCHEDULER_TICK_MS`,
+`DATABASE_PATH`); production guard on `npm run seed`
+(`NODE_ENV=production` refuses unless `FORCE_DEMO_SEED=1`). Verified and
+regression-tested: cookie flags (HttpOnly/SameSite=Lax/Secure), session
+replacement at login (fixation), credential non-disclosure, parameterized
+SQL (injection probes), JSON-only mutations (CSRF), cross-tenant document
+IDOR →404, XSS round-trip as JSON, path traversal/secret non-disclosure,
+audit trail of auth events, Office 4 MFA + lockouts (existing suites).
+Upgraded **vitest3.2.7 →4.1.12** clearing2 critical +1 moderate dev-only
+advisories; `npm audit` now reports only the `xlsx` advisory (no npm fix;
+write-only usage — documented residual risk).
+
+**Visual/responsive audit.** Compared `client/src/styles.css` + `design.ts`
+against `docs/design-reference.jpg`: pale-mint surface, white rounded shell,
+teal rail, yellow accent, pill controls all implemented as design tokens;
+breakpoint (820px) drawer nav with RTL mirror, dark theme, reduced-motion
+(+ in-app setting), table overflow wrappers, centered modals, responsive
+SVG charts (`viewBox` + `width=100%` + aria labels), locale `lang/dir`
+switching, Vazirmatn in PDFs. Added a global `:focus-visible` ring (keyboard
+a11y). Print remains the dedicated print window/PDF path (documented).
+
+**Performance.** New `server/tests/performance.test.ts`:1000-product
+catalog listing/search/injection-probe/dashboard budgets;50 rapid POS sales
+with post-burst stock + ledger invariants; sales/profit/inventory/trial-
+balance reports + CSV export over200 documents — all inside generous
+guards (no O(n²) regressions). Index review: date/party/layer indexes
+present for the hot paths.
+
+**Backup & recovery.** Built `server/src/backup.ts`: `VACUUM INTO` consistent
+snapshots, AES-256-GCM encryption (`BACKUP_ENCRYPTION_KEY`, per-file salt+IV,
+authenticated), sha256 + `quick_check` recorded, retention (keepDays ×
+retainCount), history in `backup_runs`, failed runs → critical notification.
+Owner-only API (`GET/POST /api/owner/backups`, `verify`, `restore`,
+`PUT config`) with audit entries and path-traversal-safe file handling; the
+restore drill writes `<file>.restored.db` and **hard-refuses the live
+database path**. Scheduler job `backup` (daily, configurable time, runs once
+from the primary tenant). Tests:8 including tamper detection, retention,
+scheduled run, failed-backup alert, and a **real restore drill** proving the
+live DB is untouched.
+
+**Production prep.** Rewrote `README.md` (install/dev/prod/scripts/env);
+created `docs/`: INSTALL_AND_DEPLOYMENT, ADMIN_GUIDE, OWNER_GUIDE,
+ACCOUNTING_WORKFLOW, API, BACKUP_AND_RECOVERY, RELEASE_CHECKLIST (gate
+table, known limitations, residual risks, pre-release checklist). Removed
+production demo risk via seed guard; no debug output or fake statistics in
+src (sweeps clean).

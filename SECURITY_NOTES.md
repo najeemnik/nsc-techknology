@@ -302,3 +302,58 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   and cannot mutate records.
 - **About page**: developer facts are fixed constants from the brief; LinkedIn
   URL defaults to empty and only accepts `https://linkedin.com/...` values.
+
+---
+
+## Phase 9 — Final security assessment (OWASP baseline)
+
+**Fixed this phase**
+1. **Secret exposure in logs** — `server/src/routes/auth.ts` printed the live
+   password-reset token (`token=…`) to stdout. Now logs only
+   `token issued for user=…` (regression-tested: console output is asserted
+   token-free; response body carries no token).
+2. **Incomplete secrets template** — `.env.example` now covers
+   `VAPID_*`, `BACKUP_DIR`, `BACKUP_ENCRYPTION_KEY`, `SCHEDULER_TICK_MS`,
+   `DATABASE_PATH`, `SESSION_TTL_HOURS`, `COOKIE_SECURE` (Secure flag), with
+   generation instructions.
+3. **Demo credentials in production** — `npm run seed` refuses under
+   `NODE_ENV=production` unless `FORCE_DEMO_SEED=1`.
+4. **Dev dependency advisories** — vitest3→4.1.12 removed2 critical +1
+   moderate (tinypool/mocker) findings.
+
+**Verified (existing + new regression tests)**
+- **AuthN/session**: per-login random tokens, HMAC-hashed at rest, TTL,
+  revocation on logout/reset, expiry enforcement, session fixation
+  (pre-set cookie replaced), MFA mandatory for Office 4 + MFA lockout.
+- **AuthZ/tenancy**: role matrix (staff/manager/owner/platform_admin),
+  Office 4 ≠ business portals both ways, module gates (403/503), per-module
+  cross-tenant tests (incl. invoice documents →404), accountants' journal
+  owner/manager only.
+- **Injection**: prepared statements everywhere (probe tests: login, search
+  filters); dynamic SQL fragments are static literals.
+- **XSS**: API stores/returns JSON (content-type asserted); React escapes
+  rendering; no `dangerouslySetInnerHTML`; SPA shell never embeds data.
+- **CSRF**: `SameSite=Lax` + HttpOnly (+`Secure` in production) and
+  JSON-body-only mutations (form-encoded posts are ignored → no state change).
+- **Abuse controls**: login/MFA rate limits (`429`), upload caps + format
+  validation, idempotency keys for duplicate submissions, `busy_timeout` +
+  `BEGIN IMMEDIATE` transactions for write races, audit trail for auth and
+  sensitive actions.
+- **Headers**: nosniff, DENY, CSP, Referrer-Policy, COOP (foundation test).
+- **Financial tampering**: posted-journal UPDATE/DELETE blocked by triggers;
+  reversals only; closed periods refuse postings; exact decimals.
+- **Backup**: AES-256-GCM with authenticated encryption (tamper → verify
+  fails), owner-only endpoints, restore hard-guarded away from the live DB,
+  backup files git-ignored.
+
+**Residual risks (documented, not zeroed)**
+- `xlsx@0.18.5` high advisories — **no npm fix exists**; usage is
+  export/write-only (the advisories target parsing of untrusted input, which
+  this app never does). Replacement tracked as a post-release item.
+- Single-process SQLite: concurrent-write races are mitigated (WAL +
+  busy_timeout + immediate transactions) but multi-instance deployment is
+  unsupported.
+- Reset tokens require an operator channel (no mail provider bundled) —
+  delivery hygiene depends on deployment configuration.
+- Browser-level E2E was not executable in this environment (static review
+  only); manual device pass recommended before rollout.

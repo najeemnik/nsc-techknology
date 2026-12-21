@@ -51,6 +51,9 @@
 
 * { box-sizing: border-box; }
 
+/* Keyboard focus stays visible everywhere (WCAG 2.4.7) */
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
 body {
   margin: 0;
   font-family: var(--font);
