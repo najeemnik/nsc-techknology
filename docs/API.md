@@ -64,7 +64,7 @@ expiry-enforced. Failed logins are rate-limited per email
 | `/api/automation` | config, state, manual `run` (owner; time-travel `at`) |
 | `/api/sync` | offline queue: `POST /api/sync/operations` `{idempotencyKey≥8, opType, clientId, payload}` → applied/`sync_conflict`/replay |
 | `/api/bi` | business insights + GET-only rule-based assistant |
-| `/api/about` | app/developer info (public) |
+| `/api/about` | app/developer info (auth required — shown in the panel's About tab) |
 | `/api/office4` | platform admin: overview, businesses, users, announcements, modules, settings, login history (MFA required) |
 
 ## Backups (owner only)
@@ -97,4 +97,4 @@ expiry-enforced. Failed logins are rate-limited per email
 - Cross-tenant access is tested per module (IDOR returns 401/404, never data).
 
 *Generated for the Phase 9 release; every behaviour above is covered by the
-automated suite (`npm test`, 294 tests).*
+automated suite (`npm test`, 295 tests).*

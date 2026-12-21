@@ -101,7 +101,7 @@ step (`server/tests/release.test.ts`):
 ## Fiscal periods & closing
 
 1. Periods are created automatically for the fiscal year on first posting
-   (`fiscalYearStart` in Settings).
+   (`fiscalYearStart` in Office 4 → General settings).
 2. Close in order: `POST /api/accounting/periods/:code/close` posts the
    closing entry (P&L → 3300) and locks the period.
 3. Re-close → 409 `period_closed`; any later posting into it → 409.

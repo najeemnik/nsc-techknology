@@ -118,7 +118,8 @@ Migrations are applied on start; check logs for `migration … ok`.
 
 ## Health & logs
 
-- `GET /api/about` → 200 (unauthenticated liveness probe)
+- `GET /api/health` → `{"status":"ok",...}` (unauthenticated liveness probe)
+- `GET /api/about` → 401 without a session (auth-gated, by design)
 - `GET /api/auth/me` → 401 without session (confirms API is up)
 - stdout carries structured request/scheduler/backup logs; forward with
   journald or your log agent. **Reset tokens are never logged.**

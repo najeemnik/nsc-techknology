@@ -151,6 +151,57 @@ describe('performance smoke (Phase 9)', () => {
     expect(entries.n).toBeGreaterThanOrEqual(50); // purchase + 50 sales (+ opening? none)
   }, 40000);
 
+  it('concurrent employees: 10 simultaneous cash sales keep stock and ledger exact', async () => {
+    const owner = await ownerCookie();
+    const prod = await request(app)
+      .post('/api/inventory/products')
+      .set('Cookie', owner)
+      .send({ code: 'CONC-1', name: 'Concurrent Item', purchasePrice: '50', retailPrice: '80' });
+    const productId = prod.body.id as number;
+    const supplier = await request(app)
+      .post('/api/suppliers')
+      .set('Cookie', owner)
+      .send({ code: 'CONCSUP', name: 'Concurrent Supplier', paymentTermsDays: 30 });
+    await request(app)
+      .post('/api/purchases')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-01',
+        supplierId: supplier.body.id,
+        invoiceNo: 'CONC-BULK',
+        currency: 'AFN',
+        payment: { mode: 'cash' },
+        lines: [{ productId, quantity: 100, unitCost: '50' }],
+      });
+
+    // ten "employees" submit sales at the same instant
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        request(app)
+          .post('/api/sales')
+          .set('Cookie', owner)
+          .send({
+            date: '2026-12-02',
+            paymentMode: 'cash',
+            clientRef: `CONC-${i}`,
+            lines: [{ productId, quantity: 1, unitPrice: '80' }],
+          }),
+      ),
+    );
+    const statuses = results.map((r) => r.status);
+    expect(statuses.every((s) => s === 201 || s === 409)).toBe(true); // no 5xx, no lost writes
+
+    // stock must equal exactly what was actually posted (no phantom units)
+    const stock = await request(app).get(`/api/inventory/stock?productId=${productId}`).set('Cookie', owner);
+    const qty = (stock.body.stock as { quantity: number }[]).reduce((a, r) => a + r.quantity, 0);
+    const sales = getDb().prepare('SELECT COUNT(*) AS n FROM sales').get() as { n: number };
+    expect(qty).toBe(100 - sales.n);
+
+    const recon = await request(app).get('/api/accounting/statement-reconciliation').set('Cookie', owner);
+    expect(recon.body.trialBalance.balanced).toBe(true);
+    expect(recon.body.balanceSheet.balanced).toBe(true);
+  }, 30000);
+
   it('large reports: sales, profit and inventory valuation over 200 documents', async () => {
     const owner = await ownerCookie();
     const prod = await request(app)

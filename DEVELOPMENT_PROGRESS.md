@@ -593,3 +593,41 @@ ACCOUNTING_WORKFLOW, API, BACKUP_AND_RECOVERY, RELEASE_CHECKLIST (gate
 table, known limitations, residual risks, pre-release checklist). Removed
 production demo risk via seed guard; no debug output or fake statistics in
 src (sweeps clean).
+
+---
+
+## Phase 9 audit (same day) — verified against original requirements
+
+Inspected the shipped implementation (not the prior report) and fixed only
+verified gaps:
+
+1. **Documentation referenced UI that does not exist.** `docs/OWNER_GUIDE.md`
+   and `docs/BACKUP_AND_RECOVERY.md` told operators to use
+   "Owner panel → Backups", "Owner panel → Automation" and owner
+   "Settings → General/Design" menus — the panel ships five tabs
+   (Overview/Dashboard/Reports/Invoices/About) and settings/backups/automation
+   are API-side. Guides rewritten to the real UI map; backups/automation
+   documented as owner-only REST endpoints (with a curl restore example).
+2. **Wrong liveness probe in the deploy guide** — claimed
+   `GET /api/about` → 200 unauthenticated; live check showed `401` (About is
+   auth-gated). Corrected to `GET /api/health`, with the 401 noted as by design;
+   `docs/API.md` no longer labels `/api/about` public.
+3. **Race-condition coverage added** — Phase 9 required concurrent-employee
+   verification; an ad-hoc run passed (10 simultaneous cash sales, all 201,
+   stock == posted sales, TB/BS balanced), so it was promoted into
+   `performance.test.ts` as a permanent guard (+1 test →295).
+
+Verified clean (no change needed): zero TODO/FIXME/placeholder handlers in
+src; console output only operational (reset token never logged); client API
+calls all resolve to real routes (55/55); every `t()` key exists in all three
+locales (382 parity); report picker (26) and document types (8) exactly match
+the server registries; quick-entry forms cover all five create APIs; Office 4
+routers all require auth + platform_admin; upload caps/format tests present;
+`npm audit` =1 high (`xlsx`, write-only, no npm fix — residual risk
+documented); no committed DB/demo data, no fake statistics; seed refuses
+production; owner-panel tables use overflow wrappers (key/value tables are
+narrow by design); SPA + health + login smoke-tested against the built
+production artifacts.
+
+Re-verified: `npm test` **295/295 across23 files**, typecheck0 ×2,
+`vite build` ok.

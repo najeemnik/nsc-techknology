@@ -4,117 +4,127 @@ Day-to-day operation of the store system. Roles: **owner** (everything),
 **manager** (operations + accounting reads/writes), **staff** (selling and
 lookups — no costs, profits, journal, or settings).
 
+## Where things are (actual UI)
+
+The owner panel at `/` has five tabs:
+
+| Tab | What you do there |
+| --- | --- |
+| **Overview** | tenant info, active sessions, offline/sync status, **notifications feed** (alerts, reminders, announcements, mark-all-read) |
+| **Dashboard** | 12 KPI cards (today's sales/purchases/profit, net profit, cash, inventory, receivables/payables, capital, drawings, overdue), pending/upcoming cards (repairs, inter-store, salaries, rent), interactive charts with daily/weekly/monthly/yearly + custom date range, low-stock table, and **quick actions**: sale, purchase, return, expense, quick-trade inline forms writing to the real APIs |
+| **Reports** | 26 reports with date/customer/supplier/warehouse/category/product/currency/account filters, live table + totals, **xlsx / csv / pdf** export and print |
+| **Invoices** | document list by type with download/reprint, designer (paper size incl. thermal, primary color, font auto/Vazirmatn/helvetica, QR/barcode/signature toggles, footer, save-as-default), live PDF preview |
+| **About** | developer information (fixed facts) |
+
+Office 4 (`/office4`, platform administrator) owns **business settings**:
+general settings (business name, currency, fiscal year, security policies,
+notification preferences), design/themes, module grants, businesses, users,
+announcements. There is no separate owner-side Settings menu — ask your
+platform administrator for those changes.
+
 ## First day
 
-1. Sign in at `/` with the owner account; change the password immediately.
-2. **Settings → General**: business name, address, currency (functional
-   currency is fixed after first posting), fiscal year start, time zone.
-3. **Settings → Design**: colors, radius, font, sidebar style, default theme,
-   animation preference — the app restyles live.
-4. **Accounting → Chart**: defaults are installed automatically (chart of
-   accounts, default cash register "Cash on Hand", expense categories,
-   fiscal periods). Post **opening balances** before any other transaction.
-5. Create **categories/brands/warehouses**, then your **products** (SKU,
-   prices, valuation method FIFO/wavg/specific, min stock, serial tracking).
+1. Sign in at `/` with the owner account; change the password immediately
+   (or ask the platform admin to issue a reset).
+2. Confirm the **functional currency, fiscal year and time zone** are set
+   (Office 4 → General) **before** the first posting — the functional
+   currency is fixed once entries exist.
+3. Products, categories, brands and warehouses are created through the API
+   (`docs/API.md` — `/api/inventory/...`); defaults (chart of accounts, cash
+   register "Cash on Hand", expense categories, fiscal periods) are installed
+   automatically on first use.
+4. Post **opening balances** (`POST /api/accounting/opening`) before any
+   other transaction — opening entries may only be first.
 
 ## Selling (POS flow)
 
-1. **Sales → New sale**: scan/type product, choose quantity & price,
-   payment mode: cash / partial / installment / credit.
-2. Credit sales need a **customer**; the due date follows customer terms.
-3. Stock, journal (AR/revenue/COGS), and register update atomically — a
-   failed line rolls the whole sale back.
-4. Duplicate retries are safe: send the same `clientRef` and the original
-   sale is returned instead of double-posting (used by the offline sync too).
-5. **Returns**: credit note (restores sellable stock, reduces AR) or cash
-   refund (pays from register); defective disposition never re-enters stock.
+1. **Dashboard → Quick sale**: pick product, quantity and price; payment
+   mode cash / partial / installment / credit (credit requires a customer).
+2. Stock, journal (AR/revenue/COGS) and the cash register update atomically —
+   a failed line rolls the whole sale back.
+3. Duplicate retries are safe: the same `clientRef` returns the original
+   sale instead of double-posting (the offline sync relies on this).
+4. **Quick return** posts a credit note (restores sellable stock, reduces
+   AR); caps, cash refunds, exchanges and warranty returns are available via
+   `POST /api/returns/sales` (defective disposition never re-enters stock).
 
-## Purchasing & suppliers
+## Purchasing, inventory, customers (API-driven)
 
-- **Purchases → New**: cash (register) or credit (accounts payable), optional
-  due date, serials for serialized products.
-- **Purchase returns** post debit notes; supplier statement shows open bills.
+Quick purchase (product + supplier + cost) posts cash/credit purchases from
+the Dashboard. Everything else in these areas is served by the tested REST
+API and documented in `docs/API.md`:
 
-## Inventory
-
-- Stock page: per-product quantities by warehouse/ownership (owned, consigned,
-  repair, borrowed…), serials, movements history.
-- **Transfers** between warehouses; **counts** with variance adjustments.
-- Low-stock items raise notifications (threshold = `min_stock`).
-
-## Customers & money in
-
-- Customer statement: invoices, payments, open items, aging.
-- **Receive payment** (cash/advance) with optional allocation to specific
-  invoices; advances post to customer advances (2150), not revenue.
+- **Inventory**: products (SKU, prices, FIFO/wavg/specific valuation, min
+  stock, serials), warehouses, stock by ownership (owned/consigned/repair/
+  borrowed), transfers, counts with variance, movement history. Low stock
+  raises notifications (`min_stock` threshold).
+- **Suppliers/customers**: master data, statements, payments with invoice
+  allocation, advances (2150 — never revenue).
+- **Purchase returns** post debit notes.
 
 ## Quick trading (multi-shop)
 
-- Register shops, then **buy_resell / sell / custody** trades per shop.
-  Inter-shop exchanges and custody (borrow/return) never create fictitious
-  revenue; margins, receivables and payables appear in shop statements.
-- **>100 transactions/day** is covered by an automated performance test.
+Dashboard → **Quick trade**: buy_resell / sell / custody per registered shop
+(shops are created via `POST /api/trading/shops`). Inter-shop exchanges and
+custody never create fictitious revenue; margins, receivables and payables
+appear in shop statements. **>100 transactions/day** and concurrent sales are
+covered by automated performance tests.
 
-## Repairs & warranties
+## Repairs, warranties, payroll (API-driven)
 
-- Repair jobs: intake → diagnosis quote → approval → delivery; parts and
-  labor recorded; status notifications.
-- Warranty registration with serials; expiry alerts; warranty cards print
-  as PDF documents.
+Repair jobs (intake → quote → approval → delivery), warranty registration
+with serials and expiry alerts, and payroll (employees, due salaries, payment
+postings) are fully implemented and tested at the API level
+(`docs/API.md`); their operational screens are not part of the current panel
+scope. Dashboard cards surface pending repairs and upcoming salaries.
 
-## Payroll
+## Accounting
 
-- Employees, salary structures, monthly due payments; reminders fire before
-  the due date; marking paid posts expense + cash.
-
-## Accounting (owner view)
-
-- **Dashboard**: today's sales/purchases/profit, receivables/payables, cash,
-  inventory value, low stock, overdue.
-- **Journal**: review every posted entry (auto entries from modules are
-  tagged with their source). Manual entries are validated (balanced, open
-  period, two lines minimum).
-- **Registers**: daily closing with counted cash and variance; reconciliation
-  against statements.
-- **Expenses**: pending → approve → pay (capex vs opex classified).
-- **Drawings / capital / profit distribution** are separate from operating
-  results — withdrawals never distort profit.
-- **Periods**: close sequentially; closed periods refuse new postings
-  (409 `period_closed`) and posted rows are trigger-locked forever.
+- **Dashboard** shows today's figures, balances, overdue and low stock.
+- Journal review, register closings, expense approval/payment, drawings,
+  capital, and sequential period closing are ledger operations over the API
+  (`/api/accounting/...`) — every posting is balanced, exact-decimal,
+  trigger-locked once posted, and refused inside closed periods (409).
+- Withdrawals (drawings) never touch the income statement.
 - Full detail: `docs/ACCOUNTING_WORKFLOW.md`.
 
 ## Documents (invoices & PDFs)
 
-- **Invoices**: templates per document type (sales, purchase, quotation,
-  credit/debit notes, warranty card, repair receipt, statement); paper size
-  (incl. thermal), font (auto/Vazirmatn/helvetica), QR/barcode, footer.
-- Generate/reprint from each record; auto-print only if enabled in print
-  preferences. Documents are stored in the database (tenant-scoped, IDOR-safe).
+Use the **Invoices** tab: templates per document type (sales, purchase,
+quotation, credit/debit notes, warranty card, repair receipt, statement),
+paper size incl. thermal rolls, auto/Vazirmatn/helvetica fonts, QR/barcode,
+footer text, save-as-default, live preview. Generate/reprint happens from
+each record (quick-sale flow honors `autoPrint`); documents are stored in the
+database, tenant-scoped.
 
 ## Reports & export
 
-- ~30 reports (sales, profit, profit-by-product/category, AR/AP aging,
-  inventory valuation/movement, best-selling, slow-moving, GL, trial
-  balance, cash flow, trading, warranty, fx, …) with date/filters.
-- Export **xlsx / csv / pdf**; print via the dedicated print window.
+The **Reports** tab offers all 26 reports (sales, profit,
+profit-by-product/category, AR/AP aging, inventory valuation/movement,
+best-selling, slow-moving, GL, trial balance, cash flow, trading, warranty,
+fx, …) with filters, **xlsx / csv / pdf** export, and a print window.
 
 ## Notifications & automation
 
-- Owner panel → Automation: schedule and thresholds for customer debt
-  reminders (incl. Thursday summary), supplier reminders, inter-store
-  settlements, low stock, rent, salary, and the daily backup.
-- Owner can time-travel a run (`POST /api/automation/run`) to test schedules.
-- Announcements from Office 4 and all alerts appear in the in-app feed;
-  PWA push works when VAPID keys are configured.
+- All alerts (customer debt reminders incl. Thursday summary, supplier and
+  inter-store reminders, low stock, rent, salary, backup failures, security
+  signals) arrive in the **Overview → notifications feed** and, when VAPID
+  keys are configured, as PWA push.
+- Automation schedules/thresholds and manual time-travel runs are configured
+  through the API (`GET/POST /api/automation/...`, owner-only) — see
+  `docs/API.md`. Defaults are active out of the box.
 
 ## Offline / PWA
 
-- Install from the browser (manifest + service worker). Sales created
-  offline queue locally and sync when connectivity returns — conflicts
-  resolve by server authority with idempotency keys.
+Install from the browser (manifest + service worker). Sales created offline
+queue locally (Overview → sync card) and sync when connectivity returns —
+conflicts resolve by server authority with idempotency keys; drafts are never
+shown as confirmed.
 
 ## Backups (owner responsibility)
 
-- Owner panel → **Backups**: create now, view history, verify integrity,
-  run restore drills, configure schedule/retention. See
-  `docs/BACKUP_AND_RECOVERY.md` — do this from day one.
+Backups are managed through the **owner-only API** (no panel screen):
+create now, view history, verify integrity, run restore drills, configure
+schedule/retention — `POST/GET /api/owner/backups`, `.../verify`,
+`.../restore`, `PUT .../config` with curl examples in
+`docs/BACKUP_AND_RECOVERY.md`. Do this from day one.

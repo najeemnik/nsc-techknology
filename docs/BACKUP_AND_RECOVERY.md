@@ -16,18 +16,21 @@ integrity-checked, and (recommended) encrypted.
   `BACKUP_ENCRYPTION_KEY` via scrypt) when the key is configured, then the
   plaintext intermediate is deleted immediately.
 - A **sha256** hash of the final file and a `PRAGMA quick_check = ok` result
-  are recorded with every run in the `backup_runs` table (history) and shown
-  in the Owner panel → Backups.
+  are recorded with every run in the `backup_runs` table (history), readable
+  through the owner-only Backups API (below).
 
 ## Scheduled backups
 
 - The scheduler job **`backup`** runs daily at the configured time
   (business time zone; default **03:30**). In multi-tenant deployments it
   executes once per cycle from the lowest-numbered active tenant.
-- Configure under **Owner panel → Backups → Settings** (enabled, time,
-  `keepDays`, `retainCount`), stored as the global `backup` setting.
+- Configure with `PUT /api/owner/backups/config`
+  `{enabled, time, keepDays, retainCount}` (owner role), stored as the
+  global `backup` setting; current values come back from
+  `GET /api/owner/backups`.
 - A failed run is recorded with `status='failed'` and raises a **critical
-  notification** ("Backup failed") for owners.
+  notification** ("Backup failed") for owners (visible in the owner panel's
+  notifications feed).
 
 ## Manual (authorized) backups
 
@@ -56,6 +59,11 @@ pruned (`fileExists: false` in the listing).
 
 ### Verification drill (safe, always available)
 
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/owner/backups/restore \
+  -H 'Content-Type: application/json' -d '{"file":"nsc-backup-….nsbk"}'
+```
+
 `POST /api/owner/backups/restore` `{ "file": "..." }` decrypts the backup
 into **`<file>.restored.db` next to the backup** and reports
 `quickCheck` + row counts for key tables. It **refuses to write to the live
@@ -69,8 +77,8 @@ Recovery replaces the live file — do it only with the server **stopped**:
 ```bash
 # 1. stop the application (systemctl stop nik-smart-count / Ctrl-C)
 
-# 2. verify the chosen backup
-#    (Owner panel → Backups → Verify, or run the restore drill and read ok)
+# 2. verify the chosen backup (POST /api/owner/backups/verify, or run the
+#    restore drill and read ok:true from the result)
 
 # 3. move the current database aside (do not delete)
 mv data/nsc.db data/nsc.db.broken-$(date +%Y%m%d)
@@ -84,8 +92,9 @@ cp backups/<backup>.nsbk.restored.db data/nsc.db      # after a restore drill
 # 5. start the application — migrations re-apply automatically if needed
 npm run migrate && NODE_ENV=production npm start
 
-# 6. verify: Owner panel → Backups shows history; trial balance reconciles
-#    (Accounting → Statements → Reconciliation must show balanced: true)
+# 6. verify: GET /api/owner/backups shows the history; the accounting
+#    reconciliation endpoint reports balanced: true
+#    (GET /api/accounting/statement-reconciliation)
 ```
 
 Documents (invoice PDFs) live inside the database, so they are restored with
