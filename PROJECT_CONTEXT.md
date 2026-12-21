@@ -334,7 +334,7 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   **Developer: Ahmad Najeem Nik** · version `0.1.0` (root `package.json`).
 - **Gate**: **READY FOR RELEASE** — all gate criteria verified; residual
   risks listed in `docs/RELEASE_CHECKLIST.md` (no fabricated zeros).
-- **Tests**: **295/295 across23 files** (incl. new release-gate accounting
+- **Tests**: **298/298 across24 files** (incl. Phase10 master-e2e + release-gate accounting
   invariants, security regression, backup/restore drill, performance smokes);
   typecheck0 ×2; `vite build` ok; i18n382 keys ×3 parity.
 - **New this phase**: `server/src/backup.ts` (encrypted snapshots, verify,
@@ -350,7 +350,7 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
 
 ### Phase 9 audit addendum
 - Doc/UI mismatches fixed (owner guide, backup guide, API doc, deploy
-  liveness probe); concurrent-sales regression added → **295/295**.
+  liveness probe); concurrent-sales regression added → **295/295**; Phase10 master E2E (A–S, Office4 control, trading edges) → **298/298**.
 - Known scope (unchanged): management screens for inventory/customers/
   repairs/warranty/payroll/ledger/automation/backups are API-driven — the
   panel ships Overview/Dashboard/Reports/Invoices/About quick-entry flows;

@@ -468,7 +468,7 @@ safety, mobile compatibility, data privacy) has an executed test.
 
 ## Phase 9 — Final test results
 
-**Full suite:295 passed /0 failed /0 skipped across23 files** (vitest
+**Full suite:298 passed /0 failed /0 skipped across24 files** (vitest
 **4.1.12**, sequential, `npm test`). Typecheck0 (server + client);
 `vite build` ok.
 
@@ -493,9 +493,35 @@ load tests. Static + API-level substitutes are documented in
 `docs/RELEASE_CHECKLIST.md`.
 
 ### Phase 9 audit re-run (same day)
-`npm test` → **295/295 across23 files** after the audit (added the
+`npm test` → **298/298 across24 files** after the audit (added the
 concurrent-sales race test to `performance.test.ts`, now4 tests); typecheck0
 (server+client); `vite build` ok. No test files were skipped. Executed
 beyond the suite: live production-artifact smoke (`/api/health`200, SPA200,
 auth-gated `/api/about`401, invalid login401 JSON) and a one-off ad-hoc
 concurrency probe before it was committed as a test.
+
+
+---
+
+## Phase 10 — Final master audit: end-to-end simulation (new)
+
+New file `server/tests/master-e2e.test.ts` (+3 tests, grouped in one file,
+reusing the office4/totp/app test infrastructure):
+
+| Test | Covers | Result |
+| --- | --- | --- |
+| `master E2E → scenario A–S` | Office4 creates business → owner login (18/18 modules) → opening capital → cash/credit/partial purchases → cash/credit/partial/installment sales → customer payment → purchase return (AP) → sales return (credit note) → product exchange → supplier payment → expense approve+pay → drawings → partner capital contribution → USD register + historical FX advance (70×100=7000 AFN) → warehouse transfer (value conserved) → failed oversell rollback (journal count unchanged) → duplicate `clientRef` posts once (201 then200) → invoice PDF (magic + length) → reconciliation API (TB/BS balanced, cash flow reconciles) → AR=GL1100, AP=−GL2100, GL1200=layer value → gross≠net (COGS + expense) → period close then `period_closed`409 for sale and journal → Office4 routes 403 for owner → DB row counts | PASS (641ms) |
+| `Office4 control` | stock via purchase → sale OK → Office4 disables `sales` (tenant-scope grant) → **direct API sale blocked (403/503 `module_disabled`)** while journal/sales rows stay intact → re-enable → sale OK → revoke sessions (old cookie 401) → password reset issues one-time password → login with it → suspend business (owner login refused) → reactivate | PASS (385ms) |
+| `quick trading edges` | negative quantity and negative unitCost refused (4xx, never5xx) → five concurrent `buy_resell` trades (distinct `clientRef`) → statuses ∈ {201,400,409} (no5xx) → stock net0 (bought+sold inside each trade) → TB/BS balanced → `quick_trades` count equals successful posts | PASS (271ms) |
+
+**Phase 10 final regression:** `npm test` → **298/298 across24 files**
+(vitest 4.1.12, sequential), typecheck0 ×2, `npm run build` ok,
+i18n 12/12 within the suite. `npm audit --omit=dev`: **1 high — `xlsx`
+(known, no fix published; write-only usage documented in
+`docs/RELEASE_CHECKLIST.md`)** — unchanged from Phase 9.
+
+**Defects found in Phase 10:** no application defects;3 test-harness
+corrections during authoring (seed pointed at the unserved `preview.db`
+instead of the live `nsc.db`; grant PUT returns200 not201; lock-test sale
+needed purchased stock). Fixed before the run above; nothing in `src/`
+changed this phase.

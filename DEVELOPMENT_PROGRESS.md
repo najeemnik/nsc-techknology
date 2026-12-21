@@ -629,5 +629,76 @@ production; owner-panel tables use overflow wrappers (key/value tables are
 narrow by design); SPA + health + login smoke-tested against the built
 production artifacts.
 
-Re-verified: `npm test` **295/295 across23 files**, typecheck0 ×2,
+Re-verified at the Phase 9 checkpoint: `npm test` **295/295 across23 files**
+   (superseded by Phase 10 → **298/298 ×24**), typecheck0 ×2,
 `vite build` ok.
+
+
+---
+
+## Phase 10 — Final master audit (execution pass)
+
+**Preview accounts (requirement 1 — completed first):** accounts are
+generated from environment variables at seed time
+(`SEED_OWNER_EMAIL`/`SEED_OWNER_PASSWORD`/`SEED_ADMIN_EMAIL`/
+`SEED_ADMIN_PASSWORD` passed to `server/src/seed.ts`; the Office4 admin
+also gets a one-time TOTP secret printed by the seed). No credential
+exists in source, the seed keeps its production guard
+(`FORCE_DEMO_SEED`), and the accounts live only in the preview
+database — deleting the rows (or reseeding) disables them. Verified
+live before issuing: owner login `POST /api/auth/owner/login` →200;
+Office4 login → `mfaRequired` → `POST /api/auth/office4/mfa` with a
+fresh TOTP →200; `/api/owner/modules` →18/18 enabled+allowed;
+Office4 dashboard and businesses pages →200 through the preview URL.
+
+**New test file `server/tests/master-e2e.test.ts` (+3 →298/298 ×24):**
+1. *Scenario A–S full business day* — Office4 creates the business
+   (fiscal year start set so the active period can close), owner runs
+   capital → suppliers/customers → products → all purchase and sale
+   modes → payments → returns/exchange → expense → drawings → capital
+   contribution → FX advance at a historical rate → warehouse transfer
+   → failed-transaction rollback → duplicate-submission guard → invoice
+   PDF → reconciliation API → AR/AP/inventory GL ties → gross vs net →
+   period close + `period_closed` enforcement → Office4 isolation
+   (owner gets403 on every `/api/office4/*` route).
+2. *Office4 control* — tenant-scope `sales` grant `enabled:false` is
+   enforced **by the backend** (direct `POST /api/sales` →403/503
+   `module_disabled`, existing journal/sale rows intact), re-enable
+   restores access, session revoke kills the old cookie, password reset
+   issues a working one-time password, business suspension blocks
+   owner login, reactivation restores it.
+3. *Quick-trading edges* — negative quantity/price refused; five
+   concurrent trades produce no5xx, exact row counts, net-zero stock
+   and a balanced trial balance.
+
+**Live probes against the running preview (this pass):** foreign-origin
+request → no CORS headers; `X-Frame-Options: DENY` + CSP + nosniff
+present; mass-assignment body (`tenantId`, `active`, `id`) ignored;
+no `res.redirect`/`child_process`/`eval`/`new Function` surface in
+`server/src`; automation notification channels refuse non-HTTPS URLs.
+
+**Live database checks on the preview file:** `integrity_check` ok,
+zero FK violations, zero orphaned sale/journal/stock rows, zero
+cross-tenant lines, zero unique-constraint violations, ledger
+Σ(debit−credit)=0.
+
+**Live exports:** invoice PDF (`%PDF-` magic, >500 B), sales CSV,
+trial-balance XLSX all returned200 through the API.
+
+**Static UI sweep (14 invariants):** table scroll wrappers,
+focus-visible, reduced-motion,820px breakpoint, RTL selectors, rem
+root sizing, dark tokens, aria labels, loading/empty/error states —
+present. The four initial misses were check-scope artifacts, verified
+by design: system font stack (Tahoma/system-ui cover Arabic scripts,
+PDFs embed Vazirmatn from npm), buttons ≈47px / inputs ≈46px (≥44px
+touch target, no `.btn-sm`), tables/modals carry their own overflow
+rules, and printing happens in the generated document window
+(`window.print()`, autoPrint flag) — the SPA itself is never printed.
+No browser automation exists in this environment, so live visual
+sweeps across viewports remain a documented limitation (the earlier
+static UI audits stand).
+
+**Final regression:** `npm test` **298/298 ×24**, typecheck0 ×2,
+`npm run build` ok, `npm audit --omit=dev` unchanged (1 high — xlsx,
+no fix available, write-only usage). **No `src/` changes in Phase 10**
+— only the new test file and documentation.

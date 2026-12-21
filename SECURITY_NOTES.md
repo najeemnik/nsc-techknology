@@ -357,3 +357,43 @@ Phase 1 baseline. Not a claim of being vulnerability-free; independent review re
   delivery hygiene depends on deployment configuration.
 - Browser-level E2E was not executable in this environment (static review
   only); manual device pass recommended before rollout.
+
+
+---
+
+## Phase 10 — Final audit: live security probes + account handling
+
+**Live probes against the running preview instance:**
+
+| Probe | Result |
+| --- | --- |
+| Request with `Origin: https://evil.example` | **No CORS headers emitted** (same-origin only; no `Access-Control-Allow-Origin` reflection) |
+| Security headers | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, CSP present |
+| Mass assignment: `POST` with `tenantId:999, active:0, id:777` alongside legit fields | Extra fields ignored; stored row kept `tenant_id:1, active:1` — server-side schema wins |
+| Open redirect / command execution / dynamic code | No `res.redirect`, `child_process`, `exec`, `spawn`, `eval`, or `new Function` usage anywhere under `server/src` |
+| Automation notification channels | `automation.ts` rejects non-`https://` channel URLs (`insecure_channel`400) — no SSRF via http webhook |
+| Preview DB integrity (readonly) | `integrity_check` ok; `foreign_key_check` empty;0 orphaned sale/journal/stock rows;0 cross-tenant rows; ledger net0 |
+
+**Preview account handling (temporary, disable-able):** both accounts
+are created only when the operator supplies `SEED_*` environment
+variables to `server/src/seed.ts` — nothing is hardcoded in the repo,
+and the seed still refuses to run against a production path without
+`FORCE_DEMO_SEED=1`. The Office4 account requires a fresh TOTP at each
+login (secret printed once at seed time, never stored in source).
+Deleting the two user rows (or reseeding the preview database)
+removes access immediately; no auth bypass, backdoor, or default
+password exists in the application.
+
+**Dependency status (unchanged):** `npm audit --omit=dev` reports the
+single known **high** advisory in `xlsx` (no upstream fix; the app only
+calls the write API `XLSX.write` in `server/src/routes/reports.ts`,
+never the vulnerable parsing path) — documented in
+`docs/RELEASE_CHECKLIST.md` with a re-evaluation checkpoint. No new
+dependencies were added in Phase 10.
+
+**Retest:** all of the above re-executed in this pass with the results
+shown; the298-test suite (which includes the SQL-injection,
+XSS, session, tenant-isolation, mass-assignment, and penetration
+suites) is green. Residual risk: runtime scanning of a deployed
+instance (WAF, TLS configuration, real device browsers) is outside
+this sandbox — see the final report's environment limitations.
