@@ -92,6 +92,10 @@ function salesReport(db: Db, tenantId: number, f: ReportFilters): ReportResult {
     extra += ' AND s.currency = ?';
     params.push(f.currency);
   }
+  if (f.warehouseId) {
+    extra += ' AND s.warehouse_id = ?';
+    params.push(f.warehouseId);
+  }
   if (f.productId) {
     extra += ' AND EXISTS (SELECT 1 FROM sale_lines sl WHERE sl.sale_id = s.id AND sl.product_id = ?)';
     params.push(f.productId);
@@ -386,7 +390,8 @@ function generalLedgerReport(db: Db, tenantId: number, f: ReportFilters): Report
       description: l.description,
       debit: l.side === 'debit' ? l.amount_func : '',
       credit: l.side === 'credit' ? l.amount_func : '',
-      balance: running,
+      // a running balance is only meaningful within ONE account
+      balance: f.accountCode ? running : ('' as unknown as Dec),
     };
   });
   const meta: Record<string, unknown> = { from, to, currency: getFunctionalCurrency(db, tenantId) };
@@ -535,6 +540,10 @@ function stockAgingReport(db: Db, tenantId: number, f: ReportFilters): ReportRes
     extra += ' AND l.product_id = ?';
     params.push(f.productId);
   }
+  if (f.warehouseId) {
+    extra += ' AND l.warehouse_id = ?';
+    params.push(f.warehouseId);
+  }
   const layers = rows<{
     product_id: number; code: string; name: string; warehouse_name: string;
     remaining_qty: number; unit_cost: string; received_date: string;
@@ -621,6 +630,16 @@ function bestSellingReport(db: Db, tenantId: number, f: ReportFilters): ReportRe
 function slowMovingReport(db: Db, tenantId: number, f: ReportFilters): ReportResult {
   const asOf = f.to ?? today();
   const threshold = 90;
+  const productParams: unknown[] = [asOf, tenantId];
+  let productExtra = '';
+  if (f.productId) {
+    productExtra += ' AND p.id = ?';
+    productParams.push(f.productId);
+  }
+  if (f.categoryId) {
+    productExtra += ' AND p.category_id = ?';
+    productParams.push(f.categoryId);
+  }
   const products = rows<{
     id: number; code: string; name: string; on_hand: number;
     last_sale: string | null; first_received: string | null;
@@ -637,9 +656,9 @@ function slowMovingReport(db: Db, tenantId: number, f: ReportFilters): ReportRes
             (SELECT MIN(l.received_date) FROM stock_layers l
               WHERE l.tenant_id = p.tenant_id AND l.product_id = p.id) AS first_received
        FROM products p
-      WHERE p.tenant_id = ? AND p.active = 1
+      WHERE p.tenant_id = ? AND p.active = 1 ${productExtra}
       ORDER BY p.id`,
-    [asOf, tenantId],
+    productParams,
   );
   const out: Record<string, unknown>[] = [];
   for (const p of products) {

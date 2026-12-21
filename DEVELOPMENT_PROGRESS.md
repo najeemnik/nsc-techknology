@@ -420,3 +420,36 @@ open the print dialog automatically.
 **`npm test` →232/232 across16 files** (previous210 + `reports.test.ts`12 +
 `invoices.test.ts`10); live preview (vite5173 → API3000) verified against the dev DB
 with real records; stale duplicate API process from an earlier session was stopped.
+
+## Phase 7 requirements audit (2026-12-21) — completed
+
+Inspected the shipped implementation against the original Phase 7 requirements and
+fixed only verified gaps:
+
+1. **Debit notes were not implemented** (title existed, no builder → generate
+   returned400). Added `buildDebitNote` rendering `purchase_returns` +
+   `purchase_return_lines` (supplier party, original PO ref, reason, settlement),
+   wired into generate + preview + the invoices UI list; end-to-end test added.
+2. **"Print" export missing from reports** — added a Print button that opens a
+   print-friendly window with the report table and triggers the browser print
+   dialog (browser print limitation respected: user gesture required).
+3. **Automatic print dialog was a dead flag** — `autoPrint` is now honored in the
+   UI: reprint and quick-sale invoice flows open the print dialog via `printPdf`
+   when `printPreferences.autoPrint` is enabled, otherwise they download.
+4. **Designer "fonts" field missing** — added `fontFamily` (`auto`/`vazirmatn`/
+   `helvetica`) to the invoice config (sanitized whitelist), renderer honors it
+   over the locale default, designer UI select + template round-trip test.
+5. **Report filters incomplete** — UI now exposes customer, supplier, warehouse,
+   category and product selects (alongside date/currency/account) wired to the
+   existing query params; server: warehouse filter added to sales + stock-aging,
+   product/category filters added to slow-moving (verified missing via grep).
+6. **General Ledger mixed-account running balance was misleading** — the balance
+   column now only renders when a single `accountCode` filter is applied
+   (tested: blank balance in the unfiltered view).
+7. **Pashto PDF rendering was untested** — added ps test (FontFile2 embedded,
+   Pashto title extracted in visual order).
+8. **A3/A5 print layouts untested** — added MediaBox assertions (841.89pt /419.53pt)
+   alongside the existing80mm/58mm/custom checks.
+
+Re-verified: `npm run typecheck`0, `vite build` ok, **`npm test` →236/236 across
+16 files** (+4 tests), live preview re-smoke-tested (dashboard/reports/invoices200).

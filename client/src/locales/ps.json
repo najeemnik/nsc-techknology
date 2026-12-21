@@ -338,5 +338,13 @@
   "doc-debit_note": "د قرضه یادښت",
   "doc-warranty_card": "د ضمانت کارت",
   "doc-repair_receipt": "د ترمیم رسید",
-  "doc-statement": "د حساب بیان"
+  "doc-statement": "د حساب بیان",
+  "print": "چاپ",
+  "fontFamily": "فونټ",
+  "filterCustomer": "پهیرخواه",
+  "filterSupplier": "تأمینکوونکی",
+  "filterWarehouse": "انبار",
+  "filterCategory": "ډله",
+  "filterProduct": "پروداکټ",
+  "fontAuto": "پخوانی"
 }

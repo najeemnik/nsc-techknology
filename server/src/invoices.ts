@@ -39,8 +39,11 @@ export const DOC_TYPES: DocType[] = [
   'debit_note', 'warranty_card', 'repair_receipt', 'statement',
 ];
 
+export type InvoiceFont = 'auto' | 'vazirmatn' | 'helvetica';
+
 export interface InvoiceConfig {
   businessName: string;
+  fontFamily: InvoiceFont;
   address: string;
   phone: string;
   email: string;
@@ -64,6 +67,7 @@ export interface InvoiceConfig {
 
 export const DEFAULT_INVOICE_CONFIG: InvoiceConfig = {
   businessName: '',
+  fontFamily: 'auto',
   address: '',
   phone: '',
   email: '',
@@ -101,6 +105,9 @@ export function sanitizeConfig(raw: unknown, db: Db, tenantId: number): InvoiceC
     cfg.address = str(o.address, 240) ?? cfg.address;
     cfg.phone = str(o.phone, 60) ?? cfg.phone;
     cfg.email = str(o.email, 120) ?? cfg.email;
+    if (o.fontFamily === 'auto' || o.fontFamily === 'vazirmatn' || o.fontFamily === 'helvetica') {
+      cfg.fontFamily = o.fontFamily;
+    }
     cfg.headerText = str(o.headerText, 240) ?? '';
     cfg.footerText = str(o.footerText, 240) ?? cfg.footerText;
     cfg.notes = str(o.notes, 500) ?? '';
@@ -504,6 +511,63 @@ async function buildCreditNote(db: Db, tenantId: number, returnId: number, local
   return { data, total: r.total as Dec, currency: r.currency, number: data.number, date: r.return_date, partyName: r.customer_name };
 }
 
+/** Debit note: issued against a purchase return (supplier owes us less). */
+async function buildDebitNote(db: Db, tenantId: number, purchaseReturnId: number, locale: PdfLocale): Promise<{ data: InvoiceData; total: Dec; currency: string; number: string; date: string; partyName: string }> {
+  const r = db
+    .prepare(
+      `SELECT pr.*, s.name AS supplier_name, p.purchase_no
+         FROM purchase_returns pr
+         JOIN suppliers s ON s.id = pr.supplier_id
+         LEFT JOIN purchases p ON p.id = pr.purchase_id
+        WHERE pr.id = ? AND pr.tenant_id = ?`,
+    )
+    .get(purchaseReturnId, tenantId) as
+    | (Record<string, unknown> & {
+        return_no: number; return_date: string; reason: string; settlement: string;
+        currency: string; total: string; supplier_name: string; purchase_no: number | null;
+      })
+    | undefined;
+  if (!r) throw new AccountingError('return_not_found', 404);
+  const lines = db
+    .prepare(
+      `SELECT rl.*, p.name AS product_name FROM purchase_return_lines rl
+         LEFT JOIN products p ON p.id = rl.product_id
+        WHERE rl.return_id = ? ORDER BY rl.id`,
+    )
+    .all(purchaseReturnId) as unknown as {
+      quantity: number; unit_cost: string; line_total: string; product_name: string | null;
+    }[];
+  const invLines: InvoiceLine[] = lines.map((l, i) => ({
+    no: i + 1,
+    description: l.product_name ?? 'Item',
+    qty: l.quantity,
+    unitPrice: l.unit_cost,
+    discount: '0',
+    total: l.line_total,
+  }));
+  const data: InvoiceData = {
+    title: DOC_TITLES.debit_note,
+    number: `DBN-${String(r.return_no).padStart(6, '0')}`,
+    date: r.return_date,
+    party: { name: r.supplier_name, lines: [] },
+    issuerLines: issuerLines(db, tenantId),
+    lines: invLines,
+    totals: [{ label: TOTAL_LABELS.total, value: r.total }],
+    currency: r.currency,
+    locale,
+    qr: '',
+    barcode: '',
+    extra: [
+      ...(r.purchase_no != null
+        ? [{ label: 'Original purchase', value: `PO-${String(r.purchase_no).padStart(6, '0')}` }]
+        : []),
+      { label: 'Reason', value: r.reason },
+      { label: 'Settlement', value: r.settlement },
+    ],
+  };
+  return { data, total: r.total as Dec, currency: r.currency, number: data.number, date: r.return_date, partyName: r.supplier_name };
+}
+
 function productName(db: Db, productId: number | null): string {
   if (productId == null) return 'Item';
   const row = db.prepare('SELECT name FROM products WHERE id = ?').get(productId) as { name: string } | undefined;
@@ -638,8 +702,11 @@ async function renderInvoicePdf(
   const primary = hexOr(config.primaryColor, '#2e7d5b');
   const labels = LINE_LABELS[data.locale];
   const available = rtlFontAvailable();
+  // fontFamily designer setting: 'auto' follows the document locale,
+  // 'vazirmatn' forces the RTL face everywhere, 'helvetica' forces Latin.
+  const useRtlFace = config.fontFamily === 'vazirmatn' || (config.fontFamily !== 'helvetica' && rtl);
   const F = (bold: boolean): string =>
-    rtl && available ? (bold ? 'Vazirmatn-Bold' : 'Vazirmatn') : bold ? 'Helvetica-Bold' : 'Helvetica';
+    useRtlFace && available ? (bold ? 'Vazirmatn-Bold' : 'Vazirmatn') : bold ? 'Helvetica-Bold' : 'Helvetica';
 
   // --- header band ---------------------------------------------------------
   doc.rect(0, 0, pageWidth, 64).fill(primary);
@@ -958,6 +1025,9 @@ export function buildForQuotation(db: Db, tenantId: number, quotationId: number,
 export function buildForCreditNote(db: Db, tenantId: number, returnId: number, locale: PdfLocale) {
   return buildCreditNote(db, tenantId, returnId, locale);
 }
+export function buildForDebitNote(db: Db, tenantId: number, purchaseReturnId: number, locale: PdfLocale) {
+  return buildDebitNote(db, tenantId, purchaseReturnId, locale);
+}
 export function buildForWarranty(db: Db, tenantId: number, warrantyId: number, locale: PdfLocale) {
   return buildWarrantyCard(db, tenantId, warrantyId, locale);
 }
@@ -983,6 +1053,7 @@ export async function previewPdf(
     purchase_invoice: () => buildPurchaseInvoice(db, tenantId, Number(ref), locale),
     quotation: () => buildQuotation(db, tenantId, Number(ref), locale),
     credit_note: () => buildCreditNote(db, tenantId, Number(ref), locale),
+    debit_note: () => buildDebitNote(db, tenantId, Number(ref), locale),
     warranty_card: () => buildWarrantyCard(db, tenantId, Number(ref), locale),
     repair_receipt: () => buildRepairReceipt(db, tenantId, Number(ref), locale),
     statement: () => buildStatement(db, tenantId, Number(ref), locale),

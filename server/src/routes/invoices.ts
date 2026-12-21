@@ -6,6 +6,7 @@ import { AccountingError } from '../accounting.js';
 import {
   autoPrintEnabled,
   buildForCreditNote,
+  buildForDebitNote,
   buildForPurchase,
   buildForQuotation,
   buildForRepair,
@@ -126,6 +127,7 @@ invoicesRouter.post('/generate', requireRole('owner', 'manager'), async (req: Au
     purchase_invoice: () => buildForPurchase(db, tid, Number(ref), locale ?? 'en'),
     quotation: () => buildForQuotation(db, tid, Number(ref), locale ?? 'en'),
     credit_note: () => buildForCreditNote(db, tid, Number(ref), locale ?? 'en'),
+    debit_note: () => buildForDebitNote(db, tid, Number(ref), locale ?? 'en'),
     warranty_card: () => buildForWarranty(db, tid, Number(ref), locale ?? 'en'),
     repair_receipt: () => buildForRepair(db, tid, Number(ref), locale ?? 'en'),
     statement: () => buildForStatement(db, tid, Number(ref), locale ?? 'en'),

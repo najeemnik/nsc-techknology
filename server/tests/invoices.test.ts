@@ -300,6 +300,49 @@ describe('RTL rendering (Persian) & paper sizes', () => {
     expect(flat).not.toContain('فاکتورفروش');
   });
 
+  it('ps (Pashto) invoices embed the RTL font and render the Pashto title', async () => {
+    const owner = await ownerCookie();
+    const { saleId } = await makeSale(owner);
+    const gen = await request(app)
+      .post('/api/invoices/generate')
+      .set('Cookie', owner)
+      .send({ docType: 'sales_invoice', ref: saleId, locale: 'ps', force: true });
+    expect(gen.status).toBe(200);
+    const pdf = await getPdf(owner, `/api/invoices/documents/sales_invoice/${saleId}`);
+    expect(pdf.toString('latin1')).toContain('FontFile2');
+    const flat = (await extractText(pdf)).replace(/\s+/g, '');
+    // Pashto title 'د فروخت فاکتور' → visual left-to-right = 'فاکتور فروخت د'
+    expect(flat).toContain('فاکتورفروختد');
+    expect(flat).not.toContain('دفروختفاکتور');
+  });
+
+  it('A3 and A5 print layouts use the exact MediaBox widths', async () => {
+    const owner = await ownerCookie();
+    const { saleId } = await makeSale(owner);
+
+    await request(app)
+      .post('/api/invoices/templates')
+      .set('Cookie', owner)
+      .send({ name: 'A3', isDefault: true, config: { paperSize: 'A3' } });
+    await request(app)
+      .post('/api/invoices/generate')
+      .set('Cookie', owner)
+      .send({ docType: 'sales_invoice', ref: saleId, force: true });
+    const a3 = await getPdf(owner, `/api/invoices/documents/sales_invoice/${saleId}`);
+    expect(a3.toString('latin1')).toMatch(/841\.89/); // A3 width
+
+    await request(app)
+      .post('/api/invoices/templates')
+      .set('Cookie', owner)
+      .send({ name: 'A5', isDefault: true, config: { paperSize: 'A5' } });
+    await request(app)
+      .post('/api/invoices/generate')
+      .set('Cookie', owner)
+      .send({ docType: 'sales_invoice', ref: saleId, force: true });
+    const a5 = await getPdf(owner, `/api/invoices/documents/sales_invoice/${saleId}`);
+    expect(a5.toString('latin1')).toMatch(/419\.53/); // A5 width
+  });
+
   it('thermal paper sizes set the exact MediaBox width (80mm / 58mm)', async () => {
     const owner = await ownerCookie();
     const { saleId } = await makeSale(owner);
@@ -370,6 +413,7 @@ describe('designer, auto-print and permissions', () => {
           showBarcode: true,
           showSignature: true,
           paperSize: 'A5',
+          fontFamily: 'vazirmatn',
           marginsMm: { top: 10, right: 10, bottom: 10, left: 10 },
         },
       });
@@ -377,6 +421,7 @@ describe('designer, auto-print and permissions', () => {
     const parsed = JSON.parse(save.body.template.config);
     expect(parsed.primaryColor).toBe('#112233');
     expect(parsed.paperSize).toBe('A5');
+    expect(parsed.fontFamily).toBe('vazirmatn');
 
     // invalid color sanitized (never stored)
     const bad = await request(app)
@@ -473,16 +518,17 @@ describe('designer, auto-print and permissions', () => {
     expect((await request(app).get('/api/invoices/documents')).status).toBe(401);
   });
 
-  it('unsupported doc types and refs are rejected', async () => {
+  it('unknown refs and malformed doc types are rejected', async () => {
     const owner = await ownerCookie();
+    // debit notes are supported now — a missing purchase return is a404
     expect(
       (
         await request(app)
           .post('/api/invoices/generate')
           .set('Cookie', owner)
-          .send({ docType: 'debit_note', ref: '1' })
+          .send({ docType: 'debit_note', ref: '999999' })
       ).status,
-    ).toBe(400);
+    ).toBe(404);
     expect(
       (
         await request(app)
@@ -494,5 +540,60 @@ describe('designer, auto-print and permissions', () => {
     expect(
       (await request(app).get('/api/invoices/documents/sales_invoice/999999').set('Cookie', owner)).status,
     ).toBe(404);
+  });
+
+  it('debit notes render from purchase returns', async () => {
+    const owner = await ownerCookie();
+    const productId = await createProduct(owner, { retailPrice: '800' });
+    const sup = await request(app)
+      .post('/api/suppliers')
+      .set('Cookie', owner)
+      .send({ code: `DS${Math.floor(Math.random() * 1e8)}`, name: 'Debit Sup' });
+    const pur = await request(app)
+      .post('/api/purchases')
+      .set('Cookie', owner)
+      .send({
+        date: '2026-12-01',
+        supplierId: sup.body.id,
+        currency: 'AFN',
+        payment: { mode: 'credit' },
+        lines: [{ productId, quantity: 5, unitCost: '400' }],
+      });
+    expect(pur.status).toBe(201);
+    const detail = await request(app)
+      .get(`/api/purchases/${pur.body.purchaseId}`)
+      .set('Cookie', owner);
+    expect(detail.status).toBe(200);
+    const pLine = (detail.body.purchase.lines as { id: number; productId: number }[])[0];
+
+    const ret = await request(app)
+      .post('/api/returns/purchase')
+      .set('Cookie', owner)
+      .send({
+        supplierId: sup.body.id,
+        purchaseId: pur.body.purchaseId,
+        date: TODAY,
+        reason: 'overcharge',
+        settlement: 'ap',
+        lines: [{ purchaseLineId: pLine.id, productId: pLine.productId, quantity: 1 }],
+      });
+    expect(ret.status).toBe(201);
+
+    const gen = await request(app)
+      .post('/api/invoices/generate')
+      .set('Cookie', owner)
+      .send({ docType: 'debit_note', ref: ret.body.returnId });
+    expect(gen.status).toBe(201);
+    expect(gen.body.document.number).toMatch(/^DBN-\d{6}$/);
+    const pdf = await getPdf(owner, `/api/invoices/documents/debit_note/${ret.body.returnId}`);
+    const text = await extractText(pdf);
+    expect(text).toContain('DEBIT NOTE');
+    expect(text).toContain('Debit Sup');
+    // listed in the document index
+    const docs = await request(app)
+      .get('/api/invoices/documents')
+      .query({ docType: 'debit_note' })
+      .set('Cookie', owner);
+    expect(docs.body.documents).toHaveLength(1);
   });
 });

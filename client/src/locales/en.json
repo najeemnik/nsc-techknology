@@ -338,5 +338,13 @@
   "doc-debit_note": "Debit note",
   "doc-warranty_card": "Warranty card",
   "doc-repair_receipt": "Repair receipt",
-  "doc-statement": "Account statement"
+  "doc-statement": "Account statement",
+  "print": "Print",
+  "fontFamily": "Font",
+  "filterCustomer": "Customer",
+  "filterSupplier": "Supplier",
+  "filterWarehouse": "Warehouse",
+  "filterCategory": "Category",
+  "filterProduct": "Product",
+  "fontAuto": "Auto"
 }

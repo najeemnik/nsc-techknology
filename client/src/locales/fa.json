@@ -338,5 +338,13 @@
   "doc-debit_note": "یادداشت بدهی",
   "doc-warranty_card": "کارت گارانتی",
   "doc-repair_receipt": "رسید تعمیر",
-  "doc-statement": "صورت حساب"
+  "doc-statement": "صورت حساب",
+  "print": "چاپ",
+  "fontFamily": "فونت",
+  "filterCustomer": "مشتری",
+  "filterSupplier": "تأمین‌کننده",
+  "filterWarehouse": "انبار",
+  "filterCategory": "دسته",
+  "filterProduct": "محصول",
+  "fontAuto": "خودکار"
 }

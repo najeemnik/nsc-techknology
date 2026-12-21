@@ -275,6 +275,54 @@ describe('reports engine (ledger-reconciled)', () => {
     expect(gl.rows.length).toBeGreaterThan(0);
     expect(gl.meta.closingBalance).toBe(gl.meta.trialBalanceNet);
     expect(gl.meta.closingBalance).toBe('800');
+
+    // without an account filter there is no single running balance (mixed accounts)
+    const glAll = (await request(app).get('/api/reports').query({ report: 'general-ledger' }).set('Cookie', owner)).body;
+    expect(glAll.rows.length).toBeGreaterThan(0);
+    expect(glAll.rows.every((r: { balance: string }) => r.balance === '')).toBe(true);
+  });
+
+  it('warehouse and product filters narrow inventory reports', async () => {
+    const owner = await ownerCookie();
+    const { productId } = await seedScenario(owner);
+    const slow = await createProduct(owner, { retailPrice: '300' });
+    await quickPurchase(owner, slow, 4, '120', '2026-01-01');
+
+    const whs = await request(app).get('/api/inventory/warehouses').set('Cookie', owner);
+    const defaultWh = (whs.body.warehouses as { id: number; isDefault: boolean }[]).find((w) => w.isDefault);
+    expect(defaultWh).toBeTruthy();
+
+    // stock aging: default warehouse keeps the value, an unknown one empties it
+    const agingOk = (
+      await request(app)
+        .get('/api/reports')
+        .query({ report: 'stock-aging', warehouseId: defaultWh!.id })
+        .set('Cookie', owner)
+    ).body;
+    expect(Number(agingOk.totals.totalValue)).toBe(3980);
+    const agingNone = (
+      await request(app)
+        .get('/api/reports')
+        .query({ report: 'stock-aging', warehouseId: 999999 })
+        .set('Cookie', owner)
+    ).body;
+    expect(agingNone.rows).toHaveLength(0);
+
+    // slow-moving: product filter isolates the idle product
+    const slowOnly = (
+      await request(app)
+        .get('/api/reports')
+        .query({ report: 'slow-moving', productId: slow })
+        .set('Cookie', owner)
+    ).body;
+    expect(slowOnly.rows).toHaveLength(1);
+    const otherOnly = (
+      await request(app)
+        .get('/api/reports')
+        .query({ report: 'slow-moving', productId })
+        .set('Cookie', owner)
+    ).body;
+    expect(otherOnly.rows).toHaveLength(0); // the seeded product sold recently
   });
 
   it('receivable aging totals equal open AR and dashboard receivables', async () => {

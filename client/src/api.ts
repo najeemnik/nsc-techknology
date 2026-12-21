@@ -109,6 +109,10 @@ export const api = {
       `/api/returns/sales/${saleId}/lines`,
     ),
   listShops: () => request<{ shops: { id: number; name: string }[] }>('/api/trading/shops'),
+  listWarehouses: () =>
+    request<{ warehouses: { id: number; name: string }[] }>('/api/inventory/warehouses'),
+  listProductCategories: () =>
+    request<{ categories: { id: number; name: string }[] }>('/api/inventory/categories'),
   createSale: (body: Record<string, unknown>) =>
     request<{ saleId: number; saleNo: number; total: string }>('/api/sales', {
       method: 'POST',
@@ -426,6 +430,27 @@ export async function downloadFile(path: string, filename: string): Promise<void
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Fetch a PDF and open the browser print dialog (user-gesture context). */
+export async function printPdf(path: string): Promise<void> {
+  const res = await fetch(path, { credentials: 'include' });
+  if (!res.ok) throw new ApiError(res.status, 'print_failed');
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, '_blank', 'noopener');
+  if (win) {
+    win.addEventListener('load', () => win.print(), { once: true });
+    // blob URLs load instantly in some browsers — retry shortly after
+    setTimeout(() => {
+      try {
+        win.print();
+      } catch {
+        /* user can print manually from the opened tab */
+      }
+    }, 600);
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 120_000);
 }
 
 /** Open a binary endpoint in a new tab (live PDF preview). */

@@ -408,3 +408,19 @@ New files:
 
 Regression: `office4.test.ts` updated for the module flip (shipped=16, unavailable
 example now `notifications`, `total - 16`).
+
+## Phase 7 audit (2026-12-21)
+
+**Full suite: `npm test` →236/236 across16 files** (typecheck server+client0,
+`vite build` ok). New coverage on top of the Phase7 suite:
+
+- `invoices.test.ts` →13 tests: **debit note** end-to-end (purchase → purchase
+  return → DBN document + PDF text `DEBIT NOTE` + supplier name + document index);
+  **Pashto (ps) rendering** (FontFile2 + visual-order title `فاکتورفروختد`,
+  logical order absent); **A3/A5 MediaBox** (841.89 /419.53) beside the existing
+  A4/80mm/58mm/custom checks; designer `fontFamily` round-trip; unknown-ref
+  handling updated (debit_note missing record →404, malformed ref →400).
+- `reports.test.ts` →13 tests: **GL balance blank without account filter**
+  (mixed-account view no longer shows a meaningless running balance);
+  **warehouse filter** on stock-aging (default warehouse keeps3980, unknown →0 rows);
+  **product filter** on slow-moving (idle product isolated, recently-sold →0 rows).

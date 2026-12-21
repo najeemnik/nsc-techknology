@@ -276,3 +276,16 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   downloads; i18n key parity enforced (120 new keys ×3 locales).
 - **Dev preview**: vite dev (`allowedHosts: true`) proxies `/api` → API on3000;
   seed credentials `owner@demo.local` / `ChangeMe123!` (and `admin@office4.local`).
+
+## Phase 7 audit fixes (2026-12-21)
+
+- Debit notes = documents over **purchase returns** (`DBN-` + return_no; the app
+  has no other debit-note entity) — supplier-side counterpart of credit notes.
+- `fontFamily` designer value: `auto` (locale-driven, default) | `vazirmatn`
+  (forces RTL face) | `helvetica` (forces Latin) — sanitized whitelist.
+- Reports print export = print-friendly HTML window + `window.print()` (user
+  gesture); invoice auto-print = `printPdf` on reprint/quick-sale when
+  `printPreferences.autoPrint` is true.
+- General Ledger `balance` column is only computed for a single-account query.
+- Added report filters: UI customer/supplier/warehouse/category/product selects;
+  server warehouse (sales, stock-aging) + product/category (slow-moving).

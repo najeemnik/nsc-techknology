@@ -3,6 +3,7 @@ import {
   api,
   ApiError,
   downloadFile,
+  printPdf,
   type ApiUser,
   type DashboardData,
   type InvoiceDocument,
@@ -122,6 +123,13 @@ function QuickEntry({
           paymentMode,
           lines: [{ productId: Number(productId), quantity: qty, unitPrice: price }],
         });
+        // invoice auto-generates server-side; open the print dialog when enabled
+        try {
+          const gen = await api.invoiceGenerate({ docType: 'sales_invoice', ref: r.saleId });
+          if (gen.autoPrint) await printPdf(`/api/invoices/documents/sales_invoice/${r.saleId}`);
+        } catch {
+          /* invoice generation is best-effort from the UI */
+        }
         onDone(`${t('quickSale')} #${r.saleNo} · ${r.total}`);
       } else if (kind === 'purchase') {
         if (!productId || !supplierId || !price) throw new ApiError(400, 'invalid_form');
@@ -592,6 +600,37 @@ function DashboardTab({
 /* Reports tab                                                         */
 /* ------------------------------------------------------------------ */
 
+/** Open a print-friendly window with the report table (browser print dialog). */
+function printReport(result: ReportResult, t: (k: string) => string): void {
+  const win = window.open('', '_blank', 'width=960,height=720');
+  if (!win) return;
+  const esc = (v: unknown): string =>
+    String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  const head = result.columns.map((c) => `<th>${esc(c.label)}</th>`).join('');
+  const body = result.rows
+    .map((r) => `<tr>${result.columns.map((c) => `<td>${esc(r[c.key])}</td>`).join('')}</tr>`)
+    .join('');
+  const totals = result.totals
+    ? `<p style="font-weight:700">${esc(t('totals'))}: ${Object.entries(result.totals)
+        .map(([k, v]) => `${esc(k)} = ${esc(v)}`)
+        .join(' · ')}</p>`
+    : '';
+  win.document.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>${esc(result.title)}</title>` +
+      `<style>body{font-family:sans-serif;padding:18px}table{border-collapse:collapse;width:100%}` +
+      `th,td{border:1px solid #ccc;padding:4px 6px;font-size:12px;text-align:left}` +
+      `th{background:#f2f2f2}</style></head><body>` +
+      `<h2>${esc(result.title)}</h2><table><thead><tr>${head}</tr></thead>` +
+      `<tbody>${body}</tbody></table>${totals}</body></html>`,
+  );
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 250);
+}
+
 const REPORT_ORDER = [
   'sales', 'purchases', 'returns', 'profit',
   'income-statement', 'balance-sheet', 'trial-balance', 'general-ledger', 'cash-flow',
@@ -620,16 +659,52 @@ function ReportsTab({
   const [to, setTo] = useState(TODAY);
   const [accountCode, setAccountCode] = useState('');
   const [currency, setCurrency] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [productId, setProductId] = useState('');
+  const [customers, setCustomers] = useState<{ id: number; name: string }[]>([]);
+  const [suppliers, setSuppliers] = useState<{ id: number; name: string }[]>([]);
+  const [warehouses, setWarehouses] = useState<{ id: number; name: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: number; name: string }[]>([]);
+  const [products, setProducts] = useState<{ id: number; name: string }[]>([]);
   const [result, setResult] = useState<ReportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [c, s, w, cat, pr] = await Promise.all([
+          api.listCustomers(),
+          api.listSuppliers(),
+          api.listWarehouses(),
+          api.listProductCategories(),
+          api.listProducts(),
+        ]);
+        setCustomers(c.customers);
+        setSuppliers(s.suppliers);
+        setWarehouses(w.warehouses);
+        setCategories(cat.categories);
+        setProducts(pr.products);
+      } catch {
+        /* filter lists are optional — filters stay hidden on failure */
+      }
+    })();
+  }, []);
 
   const qs = useMemo(() => {
     const p = new URLSearchParams({ report, from, to });
     if (accountCode) p.set('accountCode', accountCode);
     if (currency) p.set('currency', currency);
+    if (customerId) p.set('customerId', customerId);
+    if (supplierId) p.set('supplierId', supplierId);
+    if (warehouseId) p.set('warehouseId', warehouseId);
+    if (categoryId) p.set('categoryId', categoryId);
+    if (productId) p.set('productId', productId);
     return p.toString();
-  }, [report, from, to, accountCode, currency]);
+  }, [report, from, to, accountCode, currency, customerId, supplierId, warehouseId, categoryId, productId]);
 
   const run = useCallback(() => {
     setBusy(true);
@@ -668,6 +743,9 @@ function ReportsTab({
           </button>
           <button className="btn" onClick={() => exportAs('pdf')}>
             {t('exportPdf')}
+          </button>
+          <button className="btn" onClick={() => result && printReport(result, t)}>
+            {t('print')}
           </button>
         </div>
       </div>
@@ -710,6 +788,61 @@ function ReportsTab({
             onChange={(e) => setCurrency(e.target.value.toUpperCase())}
             style={{ width: 80 }}
           />
+        </label>
+        <label style={{ fontSize: '0.8rem' }}>
+          {t('filterCustomer')}
+          <select className="input" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+            <option value="">—</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ fontSize: '0.8rem' }}>
+          {t('filterSupplier')}
+          <select className="input" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <option value="">—</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ fontSize: '0.8rem' }}>
+          {t('filterWarehouse')}
+          <select className="input" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+            <option value="">—</option>
+            {warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ fontSize: '0.8rem' }}>
+          {t('filterCategory')}
+          <select className="input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">—</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ fontSize: '0.8rem' }}>
+          {t('filterProduct')}
+          <select className="input" value={productId} onChange={(e) => setProductId(e.target.value)}>
+            <option value="">—</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
         </label>
         <button className="btn" onClick={run} disabled={busy}>
           {t('runReport')}
@@ -775,6 +908,7 @@ const DOC_TYPES = [
   'purchase_invoice',
   'quotation',
   'credit_note',
+  'debit_note',
   'warranty_card',
   'repair_receipt',
   'statement',
@@ -797,6 +931,7 @@ function InvoicesTab({
   // designer state
   const [templateName, setTemplateName] = useState('Default');
   const [paperSize, setPaperSize] = useState('A4');
+  const [fontFamily, setFontFamily] = useState<'auto' | 'vazirmatn' | 'helvetica'>('auto');
   const [primaryColor, setPrimaryColor] = useState('#2e7d5b');
   const [footerText, setFooterText] = useState('');
   const [showQr, setShowQr] = useState(true);
@@ -819,8 +954,14 @@ function InvoicesTab({
 
   const reprint = async (doc: InvoiceDocument) => {
     try {
-      await api.invoiceGenerate({ docType: doc.docType, ref: doc.docRef, force: true });
-      await downloadFile(`/api/invoices/documents/${doc.docType}/${doc.docRef}`, `${doc.number}.pdf`);
+      const gen = await api.invoiceGenerate({ docType: doc.docType, ref: doc.docRef, force: true });
+      const path = `/api/invoices/documents/${doc.docType}/${doc.docRef}`;
+      if (gen.autoPrint) {
+        // automatic print dialog when the setting is enabled
+        await printPdf(path);
+      } else {
+        await downloadFile(path, `${doc.number}.pdf`);
+      }
       setFlash(`${t('reprint')} ${doc.number}`);
     } catch (e) {
       const err = e as ApiError;
@@ -834,7 +975,7 @@ function InvoicesTab({
       await api.invoiceSaveTemplate({
         name: templateName || 'Default',
         isDefault: true,
-        config: { paperSize, primaryColor, footerText, showQr, showBarcode, showSignature },
+        config: { paperSize, fontFamily, primaryColor, footerText, showQr, showBarcode, showSignature },
       });
       setFlash(t('designerSaved'));
       load();
@@ -856,7 +997,7 @@ function InvoicesTab({
         body: JSON.stringify({
           docType: target.docType,
           ref: target.docRef,
-          config: { paperSize, primaryColor, footerText, showQr, showBarcode, showSignature },
+          config: { paperSize, fontFamily, primaryColor, footerText, showQr, showBarcode, showSignature },
         }),
       });
       if (!res.ok) throw new ApiError(res.status, 'preview_failed');
@@ -964,6 +1105,18 @@ function InvoicesTab({
                 <option value="80mm">80mm</option>
                 <option value="58mm">58mm</option>
                 <option value="custom">{t('customRange')}</option>
+              </select>
+            </label>
+            <label style={{ fontSize: '0.8rem' }}>
+              {t('fontFamily')}
+              <select
+                className="input"
+                value={fontFamily}
+                onChange={(e) => setFontFamily(e.target.value as typeof fontFamily)}
+              >
+                <option value="auto">{t('fontAuto')}</option>
+                <option value="vazirmatn">Vazirmatn</option>
+                <option value="helvetica">Helvetica</option>
               </select>
             </label>
             <label style={{ fontSize: '0.8rem' }}>
