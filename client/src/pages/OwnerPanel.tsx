@@ -18,8 +18,11 @@ import { applyServiceWorkerUpdate, isOnline, onConnectivityChange, subscribePush
 import {
   ErrorState,
   IconBusiness,
+  IconDesign,
   IconModules,
   IconOverview,
+  IconSettings,
+  IconUsers,
   Shell,
   Spinner,
 } from '../components/ui';
@@ -33,6 +36,37 @@ interface OwnerOverview {
 
 type Tab = 'overview' | 'dashboard' | 'modules' | 'reports' | 'invoices' | 'about';
 type QuickKind = 'sale' | 'purchase' | 'return' | 'expense' | 'trading';
+
+/** Reference-style pastel accents per module category. */
+const PASTEL_BY_CAT: Record<string, string> = {
+  core: 'var(--pastel-mint)',
+  trade: 'var(--pastel-blue)',
+  parties: 'var(--pastel-lavender)',
+  finance: 'var(--pastel-yellow)',
+  people: 'var(--pastel-lavender)',
+  service: 'var(--pastel-pink)',
+  insight: 'var(--pastel-blue)',
+  system: 'var(--pastel-gray)',
+};
+
+function iconForCat(cat: string) {
+  switch (cat) {
+    case 'core':
+      return <IconModules />;
+    case 'trade':
+      return <IconBusiness />;
+    case 'parties':
+    case 'people':
+      return <IconUsers />;
+    case 'finance':
+    case 'insight':
+      return <IconOverview />;
+    case 'service':
+      return <IconDesign />;
+    default:
+      return <IconSettings />;
+  }
+}
 
 const TODAY = (): string => new Date().toISOString().slice(0, 10);
 
@@ -453,6 +487,13 @@ function DashboardTab({
     expense: t('quickExpense'),
     trading: t('quickTrading'),
   };
+  const QUICK_CHIP: Record<QuickKind, string> = {
+    sale: 'chip-blue',
+    purchase: 'chip-yellow',
+    return: 'chip-lavender',
+    expense: 'chip-pink',
+    trading: 'chip-mint',
+  };
 
   const salesSeries = series?.points.map((p) => num(p.sales)) ?? [];
   const gpSeries = series?.points.map((p) => num(p.grossProfit)) ?? [];
@@ -497,7 +538,7 @@ function DashboardTab({
           {quickKinds.map((k) => (
             <button
               key={k}
-              className="btn"
+              className={`chip ${QUICK_CHIP[k]}`}
               onClick={() => setQuick(quick === k ? null : k)}
               aria-pressed={quick === k}
             >
@@ -1324,7 +1365,20 @@ function ModulesTab({ t, onSessionExpired }: { t: (k: string) => string; onSessi
       {modules.map((m) => (
         <div className="card" key={m.code} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <strong style={{ fontSize: '1.02rem' }}>{m.name}</strong>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <span
+                className="tile-ic"
+                style={{
+                  width: 42,
+                  height: 42,
+                  flex: '0 0 auto',
+                  background: PASTEL_BY_CAT[m.category] ?? 'var(--pastel-gray)',
+                }}
+              >
+                {iconForCat(m.category)}
+              </span>
+              <strong style={{ fontSize: '1.02rem' }}>{m.name}</strong>
+            </span>
             <span className={`badge ${m.allowed && m.enabled && m.available ? 'badge-ok' : ''}`}>
               {m.allowed && m.enabled ? t('enabledL') : t('disabledL')}
             </span>
@@ -1488,6 +1542,7 @@ export function OwnerPanel({
   logoSrc: string;
 }) {
   const [tab, setTab] = useState<Tab>('overview');
+  const [modList, setModList] = useState<EffectiveModule[] | null>(null);
   const [data, setData] = useState<OwnerOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
@@ -1505,6 +1560,10 @@ export function OwnerPanel({
 
   const load = useCallback(() => {
     setError(null);
+    void api
+      .ownerModules()
+      .then((r) => setModList(r.modules))
+      .catch(() => undefined);
     api
       .ownerOverview()
       .then((d) => setData(d as unknown as OwnerOverview))
@@ -1579,6 +1638,24 @@ export function OwnerPanel({
                   <div className="stat-label">{user.email}</div>
                 </div>
               </div>
+              <section>
+                <h2 style={{ margin: '0 0 0.15rem', fontSize: '1.15rem' }}>{t('navModules')}</h2>
+                <p className="page-sub">{t('modulesLede')}</p>
+                <div className="tile-grid">
+                  {(modList ?? []).map((m) => (
+                    <button type="button" className="tile" key={m.code} onClick={() => setTab('modules')}>
+                      <span
+                        className="tile-ic"
+                        style={{ background: PASTEL_BY_CAT[m.category] ?? 'var(--pastel-gray)' }}
+                      >
+                        {iconForCat(m.category)}
+                      </span>
+                      <span>{m.name}</span>
+                      <small>{m.category}</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
               <OfflineSyncCard t={t} lang={lang} />
               <div className="card">
                 <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>{t('overview')}</h2>

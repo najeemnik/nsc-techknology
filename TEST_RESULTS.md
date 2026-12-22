@@ -590,3 +590,13 @@ changed this phase.
 | Live per-portal identity | :5174 `/me` → platform_admin (admin4@preview.local); :5175 `/me` → owner; office4 dashboard/modules/businesses 200; owner overview/modules 200 (18/18 allowed) | PASS |
 
 **Final:** `npm test` → **306/306 across 25 files**, typecheck server0 + client0.
+
+## Design pass 2 regression
+
+| Change | Verification | Result |
+| --- | --- | --- |
+| Reference look (dark page, tiles, pastel chips, circle buttons, subtitles) + 18-module tile grid on Overview | full suite → **306/306 across 25 files**; typecheck server0 + client0 | PASS |
+| New i18n keys in all three locales (parity + no-empty rules) | `client/tests/i18n.test.ts` 12/12 | PASS |
+| New assets served live | vite `/src/styles.css` (dark bg, tile/chip/pastel rules), `OwnerPanel.tsx` (tile grid), `ui.tsx` (subtitle), locales ×3 | PASS |
+
+**Final:** `npm test` → **306/306 across 25 files**, typecheck server0 + client0.

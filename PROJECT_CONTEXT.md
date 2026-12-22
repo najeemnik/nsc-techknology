@@ -378,3 +378,9 @@ out of scope until their phase instructions arrive. Phase 1 = foundation only.
   forbidden-card on :5174) while the owner portal keeps `owner`; the hint
   is ignored when authentication is on. Owner panel gained a read-only
   **Modules** tab listing all 18 tenant modules. Suite **306/306 ×25**.
+
+- **Design pass 2 (reference look):** dark navy page `#141824` with a
+  floating light shell, reference-style module tile grid (circular pastel
+  icons) showing all 18 modules on the owner Overview, pastel chips for
+  quick actions, navy circle icon buttons, gray subtitles under page
+  titles (i18n `pageLede`/`modulesLede` ×3). Suite **306/306 ×25**.

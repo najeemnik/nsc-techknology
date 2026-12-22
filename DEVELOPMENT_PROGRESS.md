@@ -833,3 +833,25 @@ showed too few modules.
 - Live: :5174 `/me` → `platform_admin` (admin4@preview.local), :5175
   `/me` → `owner`; Office 4 endpoints 200; owner modules 200 (18/18
   allowed); landings unchanged.
+
+## Design pass 2 — reference look (dark page, tiles, pastel chips)
+
+User re-sent the reference: dark navy outer page, light floating shell,
+"What do you need?" tile grid with circular icon holders, pastel category
+chips, black circle buttons, bold headings with gray subtitles — and
+"modules still too few".
+
+- `styles.css`: page background is now dark navy `#141824` (light shell
+  floats with a deep shadow); pastel palette vars (yellow/pink/lavender/
+  blue/mint/gray); new `.tile-grid`/`.tile`/`.tile-ic` (circular icon
+  holders) and `.chip` pastel variants; `.icon-btn` became a navy circle
+  (reference's black circle buttons); `.page-sub` gray lede.
+- Shell: every page title now has a gray subtitle (`pageLede`).
+- Owner panel: **Overview shows all 18 modules as reference-style tiles**
+  (pastel icon per category, tap → Modules detail); Modules tab cards
+  gained pastel circular icons; quick actions are pastel chips
+  (sale/purchase/return/expense/trading color-coded).
+- i18n: `pageLede`, `modulesLede` added ×3 locales; stale `foundationNote`
+  text replaced ×3 (parity test green).
+- Verified: typecheck client0 + server0; suite **306/306 ×25**; vite
+  serves the new CSS/JSX/locales.

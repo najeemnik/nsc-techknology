@@ -246,7 +246,10 @@ export function Shell({
           >
             <IconMenu />
           </button>
-          <h1>{title}</h1>
+          <div className="topbar-titles">
+            <h1>{title}</h1>
+            <p className="page-sub">{t('pageLede')}</p>
+          </div>
           <div className="topbar-actions">
             <LangSelect lang={lang} onChange={onLang} label={t('language')} />
             <ThemeToggle theme={theme} onChange={onTheme} lightLabel={t('light')} darkLabel={t('dark')} />

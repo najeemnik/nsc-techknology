@@ -477,3 +477,6 @@ this sandbox — see the final report's environment limitations.
   authentication on the header is ignored and requests still require a
   real session (test asserts 401 with the header present).
 - Suite after the change: **306/306 ×25**, typecheck0 +0.
+
+- Design pass 2 is CSS/JSX/i18n only — no auth, session, or API changes;
+  suite **306/306 ×25** after the change.
