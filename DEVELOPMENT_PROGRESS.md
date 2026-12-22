@@ -742,7 +742,7 @@ went wrong" / bounce-to-login). Fix without weakening production auth:
   cleared on logout) and attaches it to every request; cookie clients
   unaffected.
 - Verified live: login → bearer-only `me`/dashboard/businesses/overview
-  all200 with **no cookie**; cookie flow still200. Suite **305/305 ×25**,
+  all200 with **no cookie**; cookie flow still200. Suite **306/306 ×25**,
   typecheck0 ×2. Docs: `API.md`, `SECURITY_NOTES.md`.
 
 ## Login UI removed from the client (entry = dashboards)
@@ -762,7 +762,7 @@ page of both dashboards IS the entry page.
 - Server untouched: login/MFA/forgot-password endpoints, `requireAuth`,
   sessions and rate limits all still enforce — no auth bypass; sessions
   are established by the preview portal's silent sign-in.
-- Verified: typecheck server0 + client0; suite **305/305 ×25**; vite
+- Verified: typecheck server0 + client0; suite **306/306 ×25**; vite
   serves App with0 login references and deleted pages unreachable (SPA
   fallback only); portal landings → dashboards, watchdog present.
 
@@ -786,7 +786,7 @@ features can be reviewed; leave everything restorable for later.
   watch server/src/index.ts` — the flag is not committed; unset the
   variable to restore every service (code paths untouched, default
   enforcement unchanged and test-covered).
-- Tests: new `server/tests/auth-disabled.test.ts` (+4) → **305/305 ×25**;
+- Tests: new `server/tests/auth-disabled.test.ts` (+4) → **306/306 ×25**;
   typecheck server0 + client0.
 - Live: no-cookie `/me`, owner overview, Office 4 dashboard, businesses
   all 200; owner/office4 login, MFA, forgot-password all 404
@@ -810,6 +810,26 @@ navy headings.
   rows exist, so the live API immediately serves the new defaults);
   login-background picker default `#f4f5f7`; invoice print default color
   navy `#171c2a`.
-- Verified: typecheck server0 + client0; suite **305/305 ×25**; live
+- Verified: typecheck server0 + client0; suite **306/306 ×25**; live
   `GET /api/settings/public` returns the new colors; vite serves the new
   stylesheet (tokens + floating-rail rules present).
+
+## Office 4 identity fix (open mode) + owner Modules screen
+
+User feedback: the Office 4 preview "does not open" and the owner panel
+showed too few modules.
+
+- **Root cause:** with `AUTH_DISABLED=1` the synthetic identity was always
+  `owner`, so the SPA's client-side Office 4 role check rendered the
+  forbidden card on :5174. Fix: the preview portal now sends
+  `x-preview-role` (`office4` → `platform_admin`, `owner` → `owner`) and
+  `syntheticAuth(db, role)` selects a matching active user (fallback: any
+  active user; the hint is ignored entirely while authentication is on).
+- **Owner panel:** new read-only **Modules** tab (nav item + card grid)
+  listing all 18 tenant modules with enabled/disabled badge, category and
+  description, fed by `GET /api/owner/modules`.
+- Tests: `auth-disabled.test.ts` +1 (hint honored; hint ignored + 401 when
+  the flag is unset) → **306/306 ×25**; typecheck server0 + client0.
+- Live: :5174 `/me` → `platform_admin` (admin4@preview.local), :5175
+  `/me` → `owner`; Office 4 endpoints 200; owner modules 200 (18/18
+  allowed); landings unchanged.

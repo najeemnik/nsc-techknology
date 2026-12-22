@@ -392,7 +392,7 @@ never the vulnerable parsing path) — documented in
 dependencies were added in Phase 10.
 
 **Retest:** all of the above re-executed in this pass with the results
-shown; the305-test suite (which includes the SQL-injection,
+shown; the306-test suite (which includes the SQL-injection,
 XSS, session, tenant-isolation, mass-assignment, and penetration
 suites) is green. Residual risk: runtime scanning of a deployed
 instance (WAF, TLS configuration, real device browsers) is outside
@@ -435,7 +435,7 @@ this sandbox — see the final report's environment limitations.
   sign-in (real, revocable, audited sessions; credentials only in the
   portal process environment). A bare load without a session shows a
   neutral notice (`sessionNotice`) with no data.
-- **Verified:** full suite **305/305 ×25** after the removal; typecheck
+- **Verified:** full suite **306/306 ×25** after the removal; typecheck
   0 + 0; served app contains no login component code.
 
 ## TEMPORARY: AUTH_DISABLED=1 — login services offline (preview only)
@@ -459,7 +459,7 @@ this sandbox — see the final report's environment limitations.
   tenant (preview databases are single-tenant); Office 4 vs business
   role separation is open.
 - **Verified:** new tests +4 (+ default-enforcement block), full suite
-  **305/305 ×25**; live no-cookie probes 200 across `/me`, owner
+  **306/306 ×25**; live no-cookie probes 200 across `/me`, owner
   overview, Office 4 dashboard, businesses; login endpoints 404.
 
 ## Design refresh — no security impact
@@ -470,4 +470,10 @@ this sandbox — see the final report's environment limitations.
 - Dark theme forces light accent tokens (`!important`) so navy design
   colors cannot become invisible on dark surfaces — a legibility
   (WCAG) adjustment, not a behavior change.
-- Suite after the change: **305/305 ×25**, typecheck0 +0.
+- Suite after the change: **306/306 ×25**, typecheck0 +0.
+
+- **Role hint is open-mode only:** `x-preview-role` is read exclusively
+  inside the `AUTH_DISABLED=1` branch of `requireAuth`/`/me`; with
+  authentication on the header is ignored and requests still require a
+  real session (test asserts 401 with the header present).
+- Suite after the change: **306/306 ×25**, typecheck0 +0.

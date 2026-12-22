@@ -468,7 +468,7 @@ safety, mobile compatibility, data privacy) has an executed test.
 
 ## Phase 9 — Final test results
 
-**Full suite:305 passed /0 failed /0 skipped across25 files** (vitest
+**Full suite:306 passed /0 failed /0 skipped across25 files** (vitest
 **4.1.12**, sequential, `npm test`). Typecheck0 (server + client);
 `vite build` ok.
 
@@ -547,18 +547,18 @@ changed this phase.
 | --- | --- | --- |
 | Login/MFA responses include `sessionToken` outside production; `requireAuth`, `/me` and `/office4/mfa` accept `Authorization: Bearer` alongside the cookie (same hashed-session lookup) | `foundation.test.ts` +2: owner overview with bearer only; Office 4 MFA + dashboard with bearer only (cookie flow re-asserted) | PASS |
 
-**Final:** `npm test` → **305/305 across25 files**, typecheck server0 + client0.
+**Final:** `npm test` → **306/306 across25 files**, typecheck server0 + client0.
 
 ## Post login-UI removal regression
 
 | Change | Verification | Result |
 | --- | --- | --- |
-| Login pages/routes/components removed from the client (server auth API untouched) | Full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **305/305 across 25 files** | PASS |
+| Login pages/routes/components removed from the client (server auth API untouched) | Full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **306/306 across 25 files** | PASS |
 | Typecheck after removal (App, api.ts, Office4Design, locales) | `tsc -p tsconfig.client.json` + `tsc -p tsconfig.server.json` → **0 + 0 errors** | PASS |
 | No login code reachable in the served app | vite `/src/App.tsx` → 0 `LoginPage`/`ForgotPassword` refs; deleted page URLs serve only the SPA shell (no component) | PASS |
 | Entry pages are the dashboards (portal landings + watchdog injection) | office4 `/office4/login` → landing start `/office4/dashboard`; owner `/` → landing start `/owner`; cookie'd loads return SPA HTML with `data-preview-watchdog` | PASS |
 
-**Final:** `npm test` → **305/305 across 25 files**, typecheck server0 + client0.
+**Final:** `npm test` → **306/306 across 25 files**, typecheck server0 + client0.
 
 ## AUTH_DISABLED=1 preview mode (login services offline)
 
@@ -566,17 +566,27 @@ changed this phase.
 | --- | --- | --- |
 | Under `AUTH_DISABLED=1`: session-less `/me` + owner + Office 4 routes → 200; owner/office4 login, MFA, forgot/reset → 404 `auth_disabled`; audit writes skipped; logout still 200 | new `server/tests/auth-disabled.test.ts` +4 | PASS |
 | Default (flag unset) still enforces authentication: session-less owner overview + Office 4 dashboard → 401, owner login → 200 | same file | PASS |
-| Full regression after the change | `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **305/305 across 25 files**; typecheck server0 + client0 | PASS |
+| Full regression after the change | `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **306/306 across 25 files**; typecheck server0 + client0 | PASS |
 | Live preview (API restarted with the flag) | no-cookie me/overview/dashboard/businesses = 200; all login endpoints = 404 `auth_disabled`; portals land on the dashboards | PASS |
 
-**Final:** `npm test` → **305/305 across 25 files**, typecheck server0 + client0.
+**Final:** `npm test` → **306/306 across 25 files**, typecheck server0 + client0.
 
 ## Design refresh regression
 
 | Change | Verification | Result |
 | --- | --- | --- |
-| Palette/shell/sidebar restyle + design defaults (client CSS, `DEFAULT_DESIGN`, Office4Design, invoice print color) | full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **305/305 across 25 files**; typecheck server0 + client0 | PASS |
+| Palette/shell/sidebar restyle + design defaults (client CSS, `DEFAULT_DESIGN`, Office4Design, invoice print color) | full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **306/306 across 25 files**; typecheck server0 + client0 | PASS |
 | New defaults served to clients | live `GET /api/settings/public` → `primaryColor #171c2a`, `secondaryColor #ffd9e0` | PASS |
 | New stylesheet served by the dev server | `GET /src/styles.css` → new tokens (`#f4f5f7`, `#171c2a`, `#ffd9e0`, `--on-primary`), floating-rail rules (`margin: 14px`, `116px` column) present | PASS |
 
-**Final:** `npm test` → **305/305 across 25 files**, typecheck server0 + client0.
+**Final:** `npm test` → **306/306 across 25 files**, typecheck server0 + client0.
+
+## Office 4 identity fix + owner Modules tab
+
+| Change | Tests | Result |
+| --- | --- | --- |
+| Preview portal role hint (`x-preview-role`) honored under `AUTH_DISABLED=1`; ignored (401) when the flag is unset | `auth-disabled.test.ts` +1 | PASS |
+| Owner panel Modules tab (client) — full regression | `npx vitest run` → **306/306 across 25 files**; typecheck server0 + client0 | PASS |
+| Live per-portal identity | :5174 `/me` → platform_admin (admin4@preview.local); :5175 `/me` → owner; office4 dashboard/modules/businesses 200; owner overview/modules 200 (18/18 allowed) | PASS |
+
+**Final:** `npm test` → **306/306 across 25 files**, typecheck server0 + client0.

@@ -5,6 +5,7 @@ import {
   authDisabled,
   createSession,
   findSessionUser,
+  previewRole,
   generateToken,
   hashToken,
   markMfaVerified,
@@ -225,7 +226,7 @@ authRouter.post('/logout', requireAuth, (req: AuthedRequest, res) => {
 authRouter.get('/me', (req, res) => {
   // TEMPORARY (AUTH_DISABLED=1): no session lookup — report the synthetic identity.
   if (authDisabled()) {
-    const s = syntheticAuth(getDb());
+    const s = syntheticAuth(getDb(), previewRole(req.headers['x-preview-role']) ?? 'owner');
     res.json({ user: publicUser(s), mfaVerified: true });
     return;
   }

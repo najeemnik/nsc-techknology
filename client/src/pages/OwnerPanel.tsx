@@ -8,6 +8,7 @@ import {
   type ApiUser,
   type AppNotification,
   type DashboardData,
+  type EffectiveModule,
   type InvoiceDocument,
   type ReportResult,
   type SeriesResponse,
@@ -30,7 +31,7 @@ interface OwnerOverview {
   stats: { users: number; activeSessions: number };
 }
 
-type Tab = 'overview' | 'dashboard' | 'reports' | 'invoices' | 'about';
+type Tab = 'overview' | 'dashboard' | 'modules' | 'reports' | 'invoices' | 'about';
 type QuickKind = 'sale' | 'purchase' | 'return' | 'expense' | 'trading';
 
 const TODAY = (): string => new Date().toISOString().slice(0, 10);
@@ -1297,6 +1298,50 @@ function OfflineSyncCard({ t, lang }: { t: (k: string) => string; lang: Lang }) 
 /* About the Developer — final navigation item                          */
 /* ------------------------------------------------------------------ */
 
+/** Read-only overview of every tenant module and its live status. */
+function ModulesTab({ t, onSessionExpired }: { t: (k: string) => string; onSessionExpired: () => void }) {
+  const [modules, setModules] = useState<EffectiveModule[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setError(null);
+    api
+      .ownerModules()
+      .then((r) => setModules(r.modules))
+      .catch((e: ApiError) => {
+        if (e.status === 401) onSessionExpired();
+        else setError(e.code);
+      });
+  }, [onSessionExpired]);
+
+  useEffect(load, [load]);
+
+  if (error) return <ErrorState message={t(error)} onRetry={load} />;
+  if (!modules) return <Spinner label={t('loading')} />;
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '1.1rem' }}>
+      {modules.map((m) => (
+        <div className="card" key={m.code} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <strong style={{ fontSize: '1.02rem' }}>{m.name}</strong>
+            <span className={`badge ${m.allowed && m.enabled && m.available ? 'badge-ok' : ''}`}>
+              {m.allowed && m.enabled ? t('enabledL') : t('disabledL')}
+            </span>
+          </div>
+          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.88rem', lineHeight: 1.45 }}>
+            {m.description ?? m.code}
+          </p>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 'auto' }}>
+            <span className="badge">{m.category}</span>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{m.code}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function AboutTab({ t, lang, user }: { t: (k: string) => string; lang: Lang; user: ApiUser }) {
   const [info, setInfo] = useState<AboutInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1478,6 +1523,7 @@ export function OwnerPanel({
   const nav = [
     { id: 'overview', label: t('overview'), icon: <IconOverview />, active: tab === 'overview', onClick: () => setTab('overview') },
     { id: 'dashboard', label: t('dashboard'), icon: <IconModules />, active: tab === 'dashboard', onClick: () => setTab('dashboard') },
+    { id: 'modules', label: t('navModules'), icon: <IconModules />, active: tab === 'modules', onClick: () => setTab('modules') },
     { id: 'reports', label: t('reports'), icon: <IconBusiness />, active: tab === 'reports', onClick: () => setTab('reports') },
     { id: 'invoices', label: t('invoices'), icon: <IconOverview />, active: tab === 'invoices', onClick: () => setTab('invoices') },
     { id: 'about', label: t('aboutTab'), icon: <IconOverview />, active: tab === 'about', onClick: () => setTab('about') },
@@ -1556,6 +1602,7 @@ export function OwnerPanel({
         </>
       )}
       {tab === 'dashboard' && <DashboardTab t={t} lang={lang} onSessionExpired={onSessionExpired} />}
+      {tab === 'modules' && <ModulesTab t={t} onSessionExpired={onSessionExpired} />}
       {tab === 'reports' && <ReportsTab t={t} lang={lang} onSessionExpired={onSessionExpired} />}
       {tab === 'invoices' && <InvoicesTab t={t} lang={lang} onSessionExpired={onSessionExpired} />}
       {tab === 'about' && <AboutTab t={t} lang={lang} user={user} />}

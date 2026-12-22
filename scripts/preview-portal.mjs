@@ -212,7 +212,11 @@ function watchdogScript() {
 // HTTP plumbing
 // ---------------------------------------------------------------------------
 function targetHeaders(req) {
-  return { ...req.headers, host: `${TARGET.host}:${TARGET.port}` };
+  const headers = { ...req.headers, host: `${TARGET.host}:${TARGET.port}` };
+  // Open mode (AUTH_DISABLED): identify which portal is calling so the API
+  // can hand the SPA the matching synthetic role (office4 vs owner).
+  if (MODE) headers['x-preview-role'] = MODE === 'office4' ? 'platform_admin' : 'owner';
+  return headers;
 }
 
 function injectWatchdog(html) {

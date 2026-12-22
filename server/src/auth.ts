@@ -179,13 +179,22 @@ export function authDisabled(): boolean {
  *  first tenant (preview databases are single-tenant), forced to the `owner`
  *  role so tenant module/role gates resolve fully. Falls back to a virtual
  *  identity so an empty database still boots. */
-export function syntheticAuth(db: Db): SessionUser & { sessionId: number; mfaVerified: boolean } {
-  const u = db
+export function syntheticAuth(
+  db: Db,
+  role: Role = 'owner',
+): SessionUser & { sessionId: number; mfaVerified: boolean } {
+  const u = (db
     .prepare(
       `SELECT id, tenant_id, email, status FROM users
-       WHERE status = 'active' ORDER BY id LIMIT 1`,
+       WHERE status = 'active' AND role = ? ORDER BY id LIMIT 1`,
     )
-    .get() as { id: number; tenant_id: number | null; email: string; status: string } | undefined;
+    .get(role) ??
+    db
+      .prepare(
+        `SELECT id, tenant_id, email, status FROM users
+         WHERE status = 'active' ORDER BY id LIMIT 1`,
+      )
+      .get()) as { id: number; tenant_id: number | null; email: string; status: string } | undefined;
   const t = db.prepare(`SELECT id FROM tenants ORDER BY id LIMIT 1`).get() as { id: number } | undefined;
   if (u) {
     return {
@@ -194,7 +203,7 @@ export function syntheticAuth(db: Db): SessionUser & { sessionId: number; mfaVer
       id: u.id,
       tenantId: u.tenant_id ?? t?.id ?? null,
       email: u.email,
-      role: 'owner',
+      role,
       status: u.status,
       mfaEnabled: false,
     };
@@ -205,8 +214,15 @@ export function syntheticAuth(db: Db): SessionUser & { sessionId: number; mfaVer
     id: 0,
     tenantId: t?.id ?? null,
     email: 'preview@local',
-    role: 'owner',
+    role,
     status: 'active',
     mfaEnabled: false,
   };
+}
+
+/** Role hint injected by the preview portal while AUTH_DISABLED=1
+ *  (`x-preview-role`); ignored entirely when authentication is on. */
+export function previewRole(v: string | string[] | undefined): Role | undefined {
+  const s = Array.isArray(v) ? v[0] : v;
+  return s === 'platform_admin' || s === 'owner' ? s : undefined;
 }

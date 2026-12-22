@@ -107,4 +107,4 @@ expiry-enforced. Failed logins are rate-limited per email
 - Cross-tenant access is tested per module (IDOR returns 401/404, never data).
 
 *Generated for the Phase 9 release; every behaviour above is covered by the
-automated suite (`npm test`, 305 tests).*
+automated suite (`npm test`, 306 tests).*

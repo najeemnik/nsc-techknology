@@ -69,6 +69,24 @@ describe('AUTH_DISABLED=1 (temporary preview mode)', () => {
     expect(reset.status).toBe(404);
   });
 
+  it('honors the preview portal role hint (x-preview-role)', async () => {
+    process.env.AUTH_DISABLED = '1';
+
+    const office4 = await request(app).get('/api/auth/me').set('x-preview-role', 'platform_admin');
+    expect(office4.status).toBe(200);
+    expect(office4.body.user.role).toBe('platform_admin');
+
+    const owner = await request(app).get('/api/auth/me').set('x-preview-role', 'owner');
+    expect(owner.body.user.role).toBe('owner');
+
+    // No hint → safe default (owner), and the hint is ignored when auth is on.
+    const plain = await request(app).get('/api/auth/me');
+    expect(plain.body.user.role).toBe('owner');
+    delete process.env.AUTH_DISABLED;
+    const guarded = await request(app).get('/api/auth/me').set('x-preview-role', 'platform_admin');
+    expect(guarded.status).toBe(401);
+  });
+
   it('skips audit writes while offline (and logout still succeeds)', async () => {
     const db = getDb();
     const count = () => (db.prepare('SELECT COUNT(*) AS n FROM audit_logs').get() as { n: number }).n;
