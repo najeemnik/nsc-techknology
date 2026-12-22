@@ -7,8 +7,8 @@ const defaults: DesignConfig = {
   appLogo: null,
   businessLogo: null,
   loginBackground: null,
-  primaryColor: '#2e9e7f',
-  secondaryColor: '#f4d14f',
+  primaryColor: '#171c2a',
+  secondaryColor: '#ffd9e0',
   fontFamily: 'system-ui',
   themeDefault: 'light',
   sidebarStyle: 'primary',
@@ -149,12 +149,12 @@ export function Office4Design(props: Office4PageProps) {
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
                   type="color"
-                  value={form.loginBackground ?? '#e7f3ec'}
+                  value={form.loginBackground ?? '#f4f5f7'}
                   onChange={(e) => setForm({ ...form, loginBackground: e.target.value })}
                   style={{ width: 46, height: 42, border: 'none', background: 'none', cursor: 'pointer' }}
                   aria-label={t('loginBgL')}
                 />
-                <input className="input" value={form.loginBackground ?? ''} placeholder="#e7f3ec" onChange={(e) => setForm({ ...form, loginBackground: e.target.value || null })} />
+                <input className="input" value={form.loginBackground ?? ''} placeholder="#f4f5f7" onChange={(e) => setForm({ ...form, loginBackground: e.target.value || null })} />
               </div>
             </Field>
 

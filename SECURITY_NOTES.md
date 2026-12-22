@@ -461,3 +461,13 @@ this sandbox — see the final report's environment limitations.
 - **Verified:** new tests +4 (+ default-enforcement block), full suite
   **305/305 ×25**; live no-cookie probes 200 across `/me`, owner
   overview, Office 4 dashboard, businesses; login endpoints 404.
+
+## Design refresh — no security impact
+
+- The restyle (palette, floating rail, design defaults) touches only
+  client CSS and default color values; auth, sessions, `AUTH_DISABLED`
+  behavior, validation (HEX color checks) and audit are unchanged.
+- Dark theme forces light accent tokens (`!important`) so navy design
+  colors cannot become invisible on dark surfaces — a legibility
+  (WCAG) adjustment, not a behavior change.
+- Suite after the change: **305/305 ×25**, typecheck0 +0.

@@ -791,3 +791,25 @@ features can be reviewed; leave everything restorable for later.
 - Live: no-cookie `/me`, owner overview, Office 4 dashboard, businesses
   all 200; owner/office4 login, MFA, forgot-password all 404
   `auth_disabled`; both portals boot straight into the dashboards.
+
+## Dashboard design refresh (user-supplied reference mock)
+
+User showed the target dashboard look: light-gray page, white rounded shell,
+floating dark-navy icon rail, navy pill actions, pastel-pink accent, bold
+navy headings.
+
+- `client/src/styles.css`: full palette swap (page `#f4f5f7`, text/actions
+  `#171c2a`, accent `#ffd9e0`, navy rail), shell container now light gray
+  with a floating rounded navy rail (116px column, 14px inset, 26px
+  radius), bold `h1/h2` (800), navy-tinted shadows/overlays/scrim;
+  dark theme retuned (navy surfaces) with forced light accents `#9db1ff`
+  so navy design colors stay readable; `sidebar-light`/`sidebar-dark`
+  variants updated; `--on-primary` label token added.
+- Design defaults aligned: server `DEFAULT_DESIGN` + Office4Design form
+  defaults → primary `#171c2a`, secondary `#ffd9e0` (no stored design
+  rows exist, so the live API immediately serves the new defaults);
+  login-background picker default `#f4f5f7`; invoice print default color
+  navy `#171c2a`.
+- Verified: typecheck server0 + client0; suite **305/305 ×25**; live
+  `GET /api/settings/public` returns the new colors; vite serves the new
+  stylesheet (tokens + floating-rail rules present).

@@ -943,7 +943,7 @@ function InvoicesTab({
   const [templateName, setTemplateName] = useState('Default');
   const [paperSize, setPaperSize] = useState('A4');
   const [fontFamily, setFontFamily] = useState<'auto' | 'vazirmatn' | 'helvetica'>('auto');
-  const [primaryColor, setPrimaryColor] = useState('#2e7d5b');
+  const [primaryColor, setPrimaryColor] = useState('#171c2a');
   const [footerText, setFooterText] = useState('');
   const [showQr, setShowQr] = useState(true);
   const [showBarcode, setShowBarcode] = useState(false);

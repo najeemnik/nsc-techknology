@@ -29,9 +29,11 @@
 - **Design system:** single stylesheet `client/src/styles.css` — tokens (color/typography/spacing/
   radius/shadow/motion), light+dark themes, buttons, inputs, cards, tables, badges, sidebar,
   mobile drawer nav, loading/error states, `prefers-reduced-motion` support.
-  **Reference:** `docs/design-reference.jpg` — pale-mint page background, white rounded app shell,
-  dark-teal icon rail (narrow, icon-only nav), teal primary `#2e9e7f`, yellow accent `#f4d14f`,
-  soft white cards with large radii, pill buttons/inputs/badges, bold headings.
+  **Reference:** user-supplied dashboard mock (2026-12-22) — light-gray page background,
+  white rounded app shell with a floating dark-navy icon rail (narrow, icon-only nav),
+  navy primary `#171c2a`, pastel-pink accent `#ffd9e0`, soft white cards with large
+  radii, navy pill buttons/inputs/badges, bold navy headings; dark theme uses forced
+  light accents (`#9db1ff`) for readability.
 - **Logos:** `client/public/logo-app.png` (app brand — rail/sidebar, login, favicon
   `favicon.png`), `client/public/logo-creator.png` (creator credit on login screens).
   Originals uploaded by the user; resized/optimized copies are what ship.

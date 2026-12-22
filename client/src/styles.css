@@ -1,20 +1,21 @@
 /* NiK Smart Count — design system
-   Styled after docs/design-reference.jpg: pale-mint page, white rounded shell,
-   dark-teal icon rail, teal primary, yellow accent, soft cards, pill controls. */
+   Reference style: light-gray page, white rounded shell, floating dark-navy
+   icon rail, navy pill actions, pastel-pink accent, bold navy headings. */
 
 :root {
-  --bg: #e7f3ec;              /* pale mint page */
+  --bg: #f4f5f7;              /* light-gray page */
   --surface: #ffffff;
-  --surface-2: #f3f8f5;       /* soft card fill */
-  --text: #1c2b26;
-  --text-muted: #70857d;
-  --border: #e7eeea;
-  --primary: #2e9e7f;         /* teal green */
-  --primary-hover: #26866d;
-  --primary-soft: #dff2ec;
-  --sidebar: #2f8f75;         /* dark teal rail */
-  --sidebar-hover: #37a084;
-  --accent: #f4d14f;          /* yellow accent */
+  --surface-2: #f6f7f9;       /* light-gray fill */
+  --text: #171c2a;            /* navy text */
+  --text-muted: #9aa0ae;
+  --border: #edeff3;
+  --primary: #171c2a;         /* navy actions */
+  --primary-hover: #2a3145;
+  --primary-soft: #e9ebf1;
+  --on-primary: #ffffff;
+  --sidebar: #171c2a;         /* dark navy rail */
+  --sidebar-hover: #232a3d;
+  --accent: #ffd9e0;          /* pastel pink accent */
   --danger: #d45454;
   --danger-soft: #fdecec;
   --success: #1f8a5f;
@@ -23,24 +24,27 @@
   --radius-lg: 28px;          /* shell */
   --radius-sm: 14px;          /* inputs, buttons */
   --pill: 999px;
-  --shadow: 0 12px 32px rgba(28, 43, 38, 0.08);
-  --shadow-soft: 0 4px 14px rgba(28, 43, 38, 0.06);
+  --shadow: 0 12px 32px rgba(23, 28, 42, 0.10);
+  --shadow-soft: 0 4px 14px rgba(23, 28, 42, 0.06);
   --font: "Segoe UI", system-ui, -apple-system, "Noto Sans", Tahoma, sans-serif;
   --motion: 180ms ease;
 }
 
 [data-theme="dark"] {
-  --bg: #0c1512;
-  --surface: #14211c;
-  --surface-2: #1b2b25;
-  --text: #e7f0ec;
-  --text-muted: #93a8a0;
-  --border: #24382f;
-  --primary: #3fb394;
-  --primary-hover: #35a184;
-  --primary-soft: #1c3a31;
-  --sidebar: #16302a;
-  --sidebar-hover: #1e413a;
+  --bg: #0f1219;
+  --surface: #171c2a;
+  --surface-2: #1f2532;
+  --text: #eef0f5;
+  --text-muted: #9aa2b5;
+  --border: #2a3142;
+  /* Light accents are forced in dark mode so navy design colors stay readable. */
+  --primary: #9db1ff !important;
+  --primary-hover: #b4c3ff !important;
+  --primary-soft: #262e45 !important;
+  --on-primary: #10131b !important;
+  --sidebar: #0e1118 !important;
+  --sidebar-hover: #171c2a !important;
+  --accent: #ffd9e0 !important;
   --danger: #ef8a8a;
   --danger-soft: #3a2222;
   --success: #5cc995;
@@ -74,7 +78,7 @@ button, input, select { font-family: inherit; font-size: 1rem; }
   border-radius: var(--pill);
   border: 1px solid transparent;
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   cursor: pointer;
   font-weight: 700;
   transition: background var(--motion), transform var(--motion), box-shadow var(--motion);
@@ -189,16 +193,18 @@ button, input, select { font-family: inherit; font-size: 1rem; }
 /* ---------- App shell ---------- */
 .shell {
   display: grid;
-  grid-template-columns: 88px 1fr;
+  grid-template-columns: 116px 1fr;
   min-height: calc(100vh - 32px);
   margin: 16px;
-  background: var(--surface);
+  background: var(--surface-2);
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--shadow);
   animation: rise var(--motion);
 }
 .sidebar {
+  margin: 14px;
+  border-radius: 26px;
   background: linear-gradient(180deg, var(--sidebar), var(--sidebar-hover));
   padding: 1.1rem 0.75rem;
   display: flex;
@@ -239,7 +245,8 @@ button, input, select { font-family: inherit; font-size: 1rem; }
 .sidebar-footer .icon-btn:hover { background: rgba(255, 255, 255, 0.26); }
 
 .main { padding: 1.75rem 2rem; min-width: 0; }
-.main h1 { margin-top: 0; font-size: 1.7rem; letter-spacing: -0.02em; }
+.main h1 { margin-top: 0; font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; }
+.main h2 { font-weight: 800; letter-spacing: -0.02em; }
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
   gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;
@@ -285,7 +292,7 @@ tbody tr:hover { background: var(--surface-2); }
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(12, 21, 18, 0.5);
+  background: rgba(15, 18, 26, 0.55);
   display: grid;
   place-items: center;
   padding: 1rem;
@@ -337,7 +344,7 @@ body.motion-off *, body.motion-off *::before, body.motion-off *::after {
 /* Design-setting: sidebar appearance variants */
 body.sidebar-light .sidebar {
   background: var(--surface);
-  border-inline-end: 1px solid var(--border);
+  border: 1px solid var(--border);
 }
 body.sidebar-light .nav-item { color: var(--text); }
 body.sidebar-light .nav-item:hover { background: var(--surface-2); }
@@ -345,7 +352,7 @@ body.sidebar-light .nav-item.active { background: var(--primary-soft); color: va
 body.sidebar-light .sidebar-footer .icon-btn { background: var(--surface-2); color: var(--text); }
 body.sidebar-light .rail-logo { background: var(--surface-2); }
 body.sidebar-dark .sidebar {
-  background: linear-gradient(180deg, #10231d, #17352c);
+  background: linear-gradient(180deg, #10131b, #1a2130);
 }
 
 /* ---------- Responsive ---------- */
@@ -365,7 +372,7 @@ body.sidebar-dark .sidebar {
   .sidebar.open { transform: translateX(0); }
   .menu-btn { display: inline-grid; }
   .scrim {
-    position: fixed; inset: 0; background: rgba(12, 21, 18, 0.45); z-index: 30;
+    position: fixed; inset: 0; background: rgba(15, 18, 26, 0.5); z-index: 30;
   }
   .main { padding: 1.1rem; }
   .main h1 { font-size: 1.35rem; }

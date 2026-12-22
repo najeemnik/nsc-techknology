@@ -570,3 +570,13 @@ changed this phase.
 | Live preview (API restarted with the flag) | no-cookie me/overview/dashboard/businesses = 200; all login endpoints = 404 `auth_disabled`; portals land on the dashboards | PASS |
 
 **Final:** `npm test` → **305/305 across 25 files**, typecheck server0 + client0.
+
+## Design refresh regression
+
+| Change | Verification | Result |
+| --- | --- | --- |
+| Palette/shell/sidebar restyle + design defaults (client CSS, `DEFAULT_DESIGN`, Office4Design, invoice print color) | full suite `DATABASE_PATH=':memory:' COOKIE_SECURE='false' npx vitest run` → **305/305 across 25 files**; typecheck server0 + client0 | PASS |
+| New defaults served to clients | live `GET /api/settings/public` → `primaryColor #171c2a`, `secondaryColor #ffd9e0` | PASS |
+| New stylesheet served by the dev server | `GET /src/styles.css` → new tokens (`#f4f5f7`, `#171c2a`, `#ffd9e0`, `--on-primary`), floating-rail rules (`margin: 14px`, `116px` column) present | PASS |
+
+**Final:** `npm test` → **305/305 across 25 files**, typecheck server0 + client0.
